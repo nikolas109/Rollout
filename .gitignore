@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+
+# Expo / React Native
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+/ios
+/android
+app/ios/
+app/android/
+
+# Environment / secrets
+.env
+.env*.local
+!.env.example
+
+# Logs & test output
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+coverage/
+
+# Supabase local dev
+supabase/.branches/
+supabase/.temp/
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Office lock files (open Word/PowerPoint documents)
+~$*
