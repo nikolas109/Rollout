@@ -9,15 +9,17 @@ const TONE: Record<BannerData['tone'], { bg: string; fg: string }> = {
 };
 
 /** Hinweis-Banner (FA-10): gut sichtbar, mit einem Tipp schließbar, verschwindet automatisch. */
-export function Banner({ banner, onClose }: { banner: BannerData | null; onClose: () => void }) {
+export function Banner({ banner, onClose }: { banner: BannerData | null; onClose?: () => void }) {
   if (!banner) return null;
   const tone = TONE[banner.tone];
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: tone.bg }]}>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: tone.bg }, !onClose && styles.noClose]}>
       <Text style={[styles.text, { color: tone.fg }]}>{banner.text}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Hinweis schließen" onPress={onClose} style={styles.close}>
-        <Text style={[styles.closeText, { color: tone.fg }]}>✕</Text>
-      </Pressable>
+      {onClose ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Hinweis schließen" onPress={onClose} style={styles.close}>
+          <Text style={[styles.closeText, { color: tone.fg }]}>✕</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -35,6 +37,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   text: { flex: 1, fontSize: 16, fontWeight: '700', paddingVertical: spacing.md },
+  noClose: { paddingRight: spacing.lg },
   close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontSize: 20, fontWeight: '700' },
 });

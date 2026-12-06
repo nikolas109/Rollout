@@ -10,7 +10,9 @@ export type Action =
   | 'removeMembers'
   | 'manageModerators'
   | 'startEnd'
-  | 'deleteConvoy';
+  | 'deleteConvoy'
+  | 'tagVehicles'
+  | 'transferOwnership';
 
 const MATRIX: Record<Action, readonly Role[]> = {
   viewMap: ['owner', 'moderator', 'member'],
@@ -22,6 +24,8 @@ const MATRIX: Record<Action, readonly Role[]> = {
   manageModerators: ['owner'],
   startEnd: ['owner'],
   deleteConvoy: ['owner'],
+  tagVehicles: ['owner', 'moderator'],
+  transferOwnership: ['owner'],
 };
 
 export function can(role: Role | null | undefined, action: Action): boolean {

@@ -90,6 +90,13 @@ export function pointAlongPolyline(line: LatLng[], distanceM: number): LatLng {
   return line[line.length - 1];
 }
 
+/** Fahrtrichtung von a nach b in Grad (0 = Norden, im Uhrzeigersinn). */
+export function bearingDegrees(a: LatLng, b: LatLng): number {
+  const y = Math.sin(toRad(b.lng - a.lng)) * Math.cos(toRad(b.lat));
+  const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(toRad(b.lng - a.lng));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 /** Kartenausschnitt, der alle Punkte enthält (mit Rand). */
 export function regionForPoints(points: LatLng[], paddingFactor = 1.4) {
   if (points.length === 0) return null;

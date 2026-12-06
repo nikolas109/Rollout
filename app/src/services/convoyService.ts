@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Convoy, ConvoyEvent, LivePosition, Member, RouteResult, Waypoint } from '@/lib/types';
 import type { Role } from '@/domain/permissions';
+import type { QuickStatus } from '@/domain/quickStatus';
 
 const CONVOY_COLUMNS =
   'id, name, status, route_geometry, route_distance_m, route_duration_s, route_updated_at, created_by, created_at, started_at, ended_at';
@@ -50,7 +51,9 @@ export async function fetchConvoyBundle(convoyId: string): Promise<ConvoyBundle 
     supabase.from('convoys').select(CONVOY_COLUMNS).eq('id', convoyId).maybeSingle(),
     supabase
       .from('convoy_members')
-      .select(`convoy_id, user_id, role, vehicle_tag, sharing_paused, joined_at, profile:profiles(${PROFILE_COLUMNS})`)
+      .select(
+        `convoy_id, user_id, role, vehicle_tag, sharing_paused, quick_status, quick_status_at, joined_at, profile:profiles(${PROFILE_COLUMNS})`,
+      )
       .eq('convoy_id', convoyId)
       .order('joined_at'),
     supabase.from('waypoints').select('type, label, lat, lng, sequence').eq('convoy_id', convoyId).order('sequence'),
@@ -128,4 +131,12 @@ export const convoyApi = {
     rpc<void>('remove_member', { p_convoy: convoyId, p_user: userId }),
   updateRoute: (convoyId: string, waypoints: Waypoint[], route: RouteResult | null) =>
     rpc<void>('update_route', { p_convoy: convoyId, p_waypoints: waypoints, p_route: routePayload(route) }),
+  setQuickStatus: (convoyId: string, status: QuickStatus | null) =>
+    rpc<void>('set_quick_status', { p_convoy: convoyId, p_status: status }),
+  setSharingPaused: (convoyId: string, paused: boolean) =>
+    rpc<void>('set_sharing_paused', { p_convoy: convoyId, p_paused: paused }),
+  setVehicleTag: (convoyId: string, userId: string, tag: 'lead' | 'sweep' | null) =>
+    rpc<void>('set_vehicle_tag', { p_convoy: convoyId, p_user: userId, p_tag: tag }),
+  transferOwnership: (convoyId: string, userId: string) =>
+    rpc<void>('transfer_ownership', { p_convoy: convoyId, p_user: userId }),
 };

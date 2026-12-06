@@ -1,4 +1,5 @@
 import type { Role } from '@/domain/permissions';
+import type { QuickStatus } from '@/domain/quickStatus';
 import type { RouteStep } from '@/domain/navigation';
 
 export type Profile = {
@@ -32,6 +33,8 @@ export type Member = {
   role: Role;
   vehicle_tag: 'lead' | 'sweep' | null;
   sharing_paused: boolean;
+  quick_status: QuickStatus | null;
+  quick_status_at: string | null;
   joined_at: string;
   profile: Profile | null;
 };
@@ -51,7 +54,10 @@ export type ConvoyEventType =
   | 'member_joined'
   | 'member_left'
   | 'member_removed'
-  | 'role_changed';
+  | 'role_changed'
+  | 'quick_status'
+  | 'owner_transferred'
+  | 'vehicle_tag';
 
 export type ConvoyEvent = {
   id: string;

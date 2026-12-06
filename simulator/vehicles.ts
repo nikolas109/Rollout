@@ -1,5 +1,5 @@
 // Reine Bewegungslogik des Simulators (ohne Netzwerk) – nutzt die Geo-Funktionen der App.
-import { pointAlongPolyline, projectOntoPolyline, type LatLng } from '../app/src/domain/geo.ts';
+import { bearingDegrees, pointAlongPolyline, projectOntoPolyline, type LatLng } from '../app/src/domain/geo.ts';
 
 export type SimVehicle = {
   name: string;
@@ -29,15 +29,6 @@ export function advance(vehicle: SimVehicle, dtS: number, now: number, routeLeng
   if (now < vehicle.holdUntil) return vehicle;
   const factor = now < vehicle.catchUpUntil ? CATCH_UP_FACTOR : 1;
   return { ...vehicle, progressM: Math.min(routeLengthM, vehicle.progressM + vehicle.speedMps * factor * dtS) };
-}
-
-export function bearingDegrees(a: LatLng, b: LatLng): number {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const y = Math.sin(toRad(b.lng - a.lng)) * Math.cos(toRad(b.lat));
-  const x =
-    Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) -
-    Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(toRad(b.lng - a.lng));
-  return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
 }
 
 export function positionOf(vehicle: SimVehicle, line: LatLng[]): LatLng & { heading: number } {

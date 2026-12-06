@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +12,6 @@ import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { Card, ErrorText, Heading, Muted, Screen } from '@/components/ui';
 import { formatDistance, formatDuration } from '@/domain/format';
 import { regionForPoints } from '@/domain/geo';
-import { buildInviteLink } from '@/domain/invite';
 import { can, ROLE_DESCRIPTION } from '@/domain/permissions';
 import { useRouteLine } from '@/hooks/useConvoyAnalysis';
 import { useConvoy } from '@/hooks/useConvoy';
@@ -20,6 +20,14 @@ import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import { convoyApi } from '@/services/convoyService';
+
+/**
+ * Einladungslink, der zur laufenden Umgebung passt: in Expo Go exp://…/--/join?code=…,
+ * in einer eigenen App-Version convoyconnect://join?code=… – so öffnet auch die normale Handykamera den Beitritt.
+ */
+function inviteUrl(code: string): string {
+  return Linking.createURL('join', { queryParams: { code } });
+}
 
 function BackHome() {
   return (
@@ -32,7 +40,7 @@ function BackHome() {
 /** Kolonnen-Lobby: Teilnehmende, Ziel, Code teilen, Fahrt starten (Screenfluss 8.2) */
 export default function Lobby() {
   const { userId } = useSession();
-  const { bundle, loading, error, myRole, convoyId, banner, dismissBanner, expectExit } = useConvoy();
+  const { bundle, loading, error, myRole, convoyId, banner, dismissBanner, expectExit, connection } = useConvoy();
   const routeLine = useRouteLine();
   const [busy, setBusy] = useState<string | null>(null);
   const [showRoleInfo, setShowRoleInfo] = useState(false);
@@ -78,7 +86,7 @@ export default function Lobby() {
   const shareInvite = () => {
     if (!inviteCode) return;
     Share.share({
-      message: `Komm mit zur Ausfahrt „${convoy.name}“ in ConvoyConnect! Code: ${inviteCode}\n${buildInviteLink(inviteCode)}`,
+      message: `Komm mit zur Ausfahrt „${convoy.name}“ in ConvoyConnect! Code: ${inviteCode}\n${inviteUrl(inviteCode)}`,
     });
   };
 
@@ -104,6 +112,9 @@ export default function Lobby() {
           <Muted>
             Hauptroute {formatDistance(convoy.route_distance_m)} · ca. {formatDuration(convoy.route_duration_s ?? 0)}
           </Muted>
+        ) : null}
+        {connection === 'offline' && convoy.status !== 'ended' ? (
+          <Muted>📡 Verbindung unterbrochen – Änderungen werden nach dem Neuverbinden automatisch geladen.</Muted>
         ) : null}
       </Card>
 
@@ -172,7 +183,7 @@ export default function Lobby() {
           <Heading>Einladen</Heading>
           <View style={styles.invite}>
             <View style={styles.qr}>
-              <QRCode value={buildInviteLink(inviteCode)} size={150} backgroundColor="#FFFFFF" color="#000000" />
+              <QRCode value={inviteUrl(inviteCode)} size={150} backgroundColor="#FFFFFF" color="#000000" />
             </View>
             <View style={styles.codeBox}>
               <Muted>Code</Muted>
@@ -186,6 +197,9 @@ export default function Lobby() {
       ) : null}
 
       <Heading>Teilnehmende ({members.length})</Heading>
+      {myRole === 'owner' && members.length > 1 && convoy.status !== 'ended' ? (
+        <Muted>Du kannst nicht mitfahren? Übertrage die Ersteller-Rolle über „Mehr …“ bei einer Person.</Muted>
+      ) : null}
       <MemberList convoyId={convoyId} members={members} myId={userId} myRole={myRole} />
 
       {convoy.status !== 'ended' && can(myRole, 'editRoute') ? (

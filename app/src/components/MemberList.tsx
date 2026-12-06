@@ -3,11 +3,13 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import type { GapState } from '@/domain/convoyOrder';
 import { formatAgo, formatDistance, isStale } from '@/domain/format';
 import { haversineMeters } from '@/domain/geo';
-import { canChangeRole, canRemoveMember, type Role } from '@/domain/permissions';
+import { canChangeRole, canRemoveMember, can, type Role } from '@/domain/permissions';
+import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
 import { errorMessage } from '@/lib/supabase';
 import { colors, spacing } from '@/lib/theme';
 import type { LivePosition, Member } from '@/lib/types';
 import { convoyApi } from '@/services/convoyService';
+import { ActionMenu, type MenuAction } from './ActionMenu';
 import { Button } from './Button';
 import { RoleBadge, VehicleAvatar } from './RoleBadge';
 
@@ -34,6 +36,7 @@ export function MemberList({
   showLiveStatus?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<Member | null>(null);
   const mine = positions?.[myId];
 
   const run = async (key: string, action: () => Promise<void>) => {
@@ -55,6 +58,38 @@ export function MemberList({
     ]);
   };
 
+  // FA-15 und US-E-06
+  const menuActions = (member: Member): MenuAction[] => {
+    const name = member.profile?.display_name ?? 'Diese Person';
+    const actions: MenuAction[] = [];
+    if (can(myRole, 'tagVehicles')) {
+      for (const tag of ['lead', 'sweep'] as const) {
+        actions.push(
+          member.vehicle_tag === tag
+            ? { label: `${VEHICLE_TAG[tag].icon} ${VEHICLE_TAG[tag].label}smarkierung entfernen`, onPress: () => run(`tag-${member.user_id}`, () => convoyApi.setVehicleTag(convoyId, member.user_id, null)) }
+            : {
+                label: `${VEHICLE_TAG[tag].icon} Als ${VEHICLE_TAG[tag].label}sfahrzeug markieren`,
+                hint: `Eine bisherige ${VEHICLE_TAG[tag].label}smarkierung wird ersetzt.`,
+                onPress: () => run(`tag-${member.user_id}`, () => convoyApi.setVehicleTag(convoyId, member.user_id, tag)),
+              },
+        );
+      }
+    }
+    if (member.user_id !== myId && can(myRole, 'transferOwnership')) {
+      actions.push({
+        label: '👑 Ersteller-Rolle übertragen',
+        hint: 'Du wirst danach Moderator.',
+        destructive: true,
+        onPress: () =>
+          Alert.alert(`Ersteller-Rolle an ${name} übertragen?`, `${name} kann danach die Fahrt starten, beenden und Rollen vergeben. Du wirst Moderator.`, [
+            { text: 'Abbrechen', style: 'cancel' },
+            { text: 'Übertragen', style: 'destructive', onPress: () => run(`owner-${member.user_id}`, () => convoyApi.transferOwnership(convoyId, member.user_id)) },
+          ]),
+      });
+    }
+    return actions;
+  };
+
   const sorted = [...members].sort(
     (a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || (a.profile?.display_name ?? '').localeCompare(b.profile?.display_name ?? ''),
   );
@@ -74,6 +109,10 @@ export function MemberList({
           else liveText = '🟢 Live';
           if (position && mine && !isMe) liveText += ` · ${formatDistance(haversineMeters(mine, position))} entfernt`;
         }
+        const quick = now !== undefined ? activeQuickStatus(member.quick_status, member.quick_status_at, now) : null;
+        const tag = member.vehicle_tag ? VEHICLE_TAG[member.vehicle_tag] : null;
+        const canManage = !isMe && (canChangeRole(myRole, member.role) || canRemoveMember(myRole, member.role));
+        const hasMore = can(myRole, 'tagVehicles') || (!isMe && can(myRole, 'transferOwnership'));
 
         return (
           <View key={member.user_id} style={styles.row}>
@@ -84,13 +123,19 @@ export function MemberList({
                 {isMe ? ' (du)' : ''}
               </Text>
               <RoleBadge role={member.role} />
+              {tag ? <Text style={styles.tag}>{`${tag.icon} ${tag.label}sfahrzeug`}</Text> : null}
               {member.profile?.vehicle_model ? <Text style={styles.muted}>{member.profile.vehicle_model}</Text> : null}
-              {liveText ? <Text style={styles.muted}>{liveText}</Text> : null}
+              {member.sharing_paused ? (
+                <Text style={styles.muted}>⏸ Freigabe pausiert</Text>
+              ) : liveText ? (
+                <Text style={styles.muted}>{liveText}</Text>
+              ) : null}
+              {quick ? <Text style={styles.quick}>{`${QUICK_STATUS[quick].icon} ${QUICK_STATUS[quick].label}`}</Text> : null}
               {detached ? <Text style={styles.detached}>⚠ Abgerissen – Abstand zum Vordermann zu groß</Text> : null}
             </View>
-            {!isMe && (canChangeRole(myRole, member.role) || canRemoveMember(myRole, member.role)) ? (
+            {canManage || hasMore ? (
               <View style={styles.actions}>
-                {canChangeRole(myRole, member.role) ? (
+                {canChangeRole(myRole, member.role) && !isMe ? (
                   <Button
                     size="small"
                     variant="secondary"
@@ -103,7 +148,7 @@ export function MemberList({
                     }
                   />
                 ) : null}
-                {canRemoveMember(myRole, member.role) ? (
+                {canRemoveMember(myRole, member.role) && !isMe ? (
                   <Button
                     size="small"
                     variant="ghost"
@@ -112,11 +157,20 @@ export function MemberList({
                     onPress={() => confirmRemove(member)}
                   />
                 ) : null}
+                {hasMore ? (
+                  <Button size="small" variant="ghost" title="Mehr …" onPress={() => setMenuFor(member)} accessibilityHint={`Weitere Aktionen für ${name}`} />
+                ) : null}
               </View>
             ) : null}
           </View>
         );
       })}
+      <ActionMenu
+        visible={!!menuFor}
+        title={menuFor?.profile?.display_name ?? 'Aktionen'}
+        actions={menuFor ? menuActions(menuFor) : []}
+        onClose={() => setMenuFor(null)}
+      />
     </View>
   );
 }
@@ -135,5 +189,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 17, fontWeight: '700' },
   muted: { color: colors.textMuted, fontSize: 13 },
   detached: { color: colors.warning, fontSize: 13, fontWeight: '700' },
+  tag: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  quick: { color: colors.warning, fontSize: 14, fontWeight: '700' },
   actions: { gap: spacing.xs },
 });

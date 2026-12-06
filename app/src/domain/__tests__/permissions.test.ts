@@ -11,6 +11,8 @@ const expected: Record<Action, Record<Role, boolean>> = {
   manageModerators: { owner: true, moderator: false, member: false },
   startEnd: { owner: true, moderator: false, member: false },
   deleteConvoy: { owner: true, moderator: false, member: false },
+  tagVehicles: { owner: true, moderator: true, member: false },
+  transferOwnership: { owner: true, moderator: false, member: false },
 };
 
 describe('Rechtematrix', () => {
