@@ -34,6 +34,15 @@ export async function calculateRoute(points: LatLng[]): Promise<RouteResult> {
   }
 }
 
+export type PlaceSuggestion = { label: string; name: string; lat: number; lng: number };
+
+/** Adresssuche mit Vorschlägen über die Edge Function "geocode" (HeiGIT/Pelias). */
+export async function searchPlaces(text: string, focus?: LatLng): Promise<PlaceSuggestion[]> {
+  const { data, error } = await supabase.functions.invoke('geocode', { body: { text, focus } });
+  if (error) throw error;
+  return (data?.results ?? []) as PlaceSuggestion[];
+}
+
 /** Fallback-Navigation per Deeplink in Google Maps / Apple Karten (Abschnitt 6.3) */
 export async function openInMapsApp(target: LatLng, label: string) {
   const coords = `${target.lat},${target.lng}`;

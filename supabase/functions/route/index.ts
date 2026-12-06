@@ -5,7 +5,8 @@
 // Response: { "geometry": GeoJSON-LineString, "distance_m": number, "duration_s": number,
 //             "steps": [{ "instruction", "distance_m", "duration_s", "type", "name", "location": [lng, lat] }] }
 
-const ORS_URL = 'https://api.openrouteservice.org/v2/directions/driving-car/geojson';
+// api.openrouteservice.org ist seit Nov. 2026 abgeschaltet (410 Gone); neue Basis ist api.heigit.org
+const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

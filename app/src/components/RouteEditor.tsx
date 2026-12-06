@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, Polyline, type MapPressEvent } from 'react-native-maps';
 import { formatDistance, formatDuration } from '@/domain/format';
 import { fromLngLat, regionForPoints, type LatLng } from '@/domain/geo';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import type { RouteResult, Waypoint, WaypointType } from '@/lib/types';
-import { calculateRoute } from '@/services/routingService';
+import { calculateRoute, type PlaceSuggestion } from '@/services/routingService';
 import { Button } from './Button';
+import { PlaceSearch } from './PlaceSearch';
 import { ErrorText } from './ui';
 
 const DEFAULT_REGION = { latitude: 50.45, longitude: 6.95, latitudeDelta: 0.8, longitudeDelta: 0.8 };
@@ -43,6 +44,9 @@ export function RouteEditor({
   const [routeState, setRouteState] = useState<{ key: string; route: RouteResult } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mapRef = useRef<MapView>(null);
+  const mapCenter = useRef<LatLng | undefined>(undefined);
+  const activeMode = MODES.find((m) => m.type === mode) ?? MODES[0];
 
   const points = useMemo(() => ordered(meetup, stops, destination), [meetup, stops, destination]);
   const coordinateKey = points.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
@@ -67,12 +71,31 @@ export function RouteEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coordinateKey]);
 
-  const onMapPress = (event: MapPressEvent) => {
-    const { latitude: lat, longitude: lng } = event.nativeEvent.coordinate;
+  const placePoint = (lat: number, lng: number, label?: string) => {
     setError(null);
-    if (mode === 'destination') setDestination((prev) => ({ type: 'destination', label: prev?.label ?? 'Ziel', lat, lng }));
-    if (mode === 'meetup') setMeetup((prev) => ({ type: 'meetup', label: prev?.label ?? 'Treffpunkt', lat, lng }));
-    if (mode === 'stop') setStops((prev) => (prev.length >= 20 ? prev : [...prev, { type: 'stop', label: `Wegpunkt ${prev.length + 1}`, lat, lng }]));
+    if (mode === 'destination') setDestination((prev) => ({ type: 'destination', label: label ?? prev?.label ?? 'Ziel', lat, lng }));
+    if (mode === 'meetup') setMeetup((prev) => ({ type: 'meetup', label: label ?? prev?.label ?? 'Treffpunkt', lat, lng }));
+    if (mode === 'stop')
+      setStops((prev) => (prev.length >= 20 ? prev : [...prev, { type: 'stop', label: label ?? `Wegpunkt ${prev.length + 1}`, lat, lng }]));
+  };
+
+  const onMapPress = (event: MapPressEvent) => {
+    const { latitude, longitude } = event.nativeEvent.coordinate;
+    placePoint(latitude, longitude);
+  };
+
+  const onPlaceSelected = (place: PlaceSuggestion) => {
+    placePoint(place.lat, place.lng, place.name.slice(0, 80));
+    // Bereits gesetzte Punkte (ohne den, der ersetzt wird) mit einbeziehen, damit die ganze Route sichtbar ist
+    const others = points.filter((p) => mode === 'stop' || p.type !== mode);
+    if (others.length === 0) {
+      mapRef.current?.animateToRegion({ latitude: place.lat, longitude: place.lng, latitudeDelta: 0.08, longitudeDelta: 0.08 }, 500);
+    } else {
+      mapRef.current?.fitToCoordinates(
+        [...others, place].map((p) => ({ latitude: p.lat, longitude: p.lng })),
+        { edgePadding: { top: 60, right: 60, bottom: 60, left: 60 }, animated: true },
+      );
+    }
   };
 
   const updatePoint = (index: number, patch: Partial<Waypoint>) => {
@@ -98,7 +121,7 @@ export function RouteEditor({
   const submit = async () => {
     const validationError = validate?.() ?? null;
     if (validationError) return setError(validationError);
-    if (!destination) return setError('Bitte setze ein Ziel: „Ziel“ wählen und auf die Karte tippen.');
+    if (!destination) return setError('Bitte setze ein Ziel: „Ziel“ wählen, dann Adresse suchen oder auf die Karte tippen.');
     setSubmitting(true);
     setError(null);
     try {
@@ -130,10 +153,23 @@ export function RouteEditor({
           </Pressable>
         ))}
       </View>
-      <Text style={styles.hint}>Tippe auf die Karte, um „{MODES.find((m) => m.type === mode)?.label}“ zu setzen. Marker lassen sich verschieben.</Text>
+      <Text style={styles.hint}>
+        „{activeMode.label}“ per Adresse suchen oder auf die Karte tippen. Marker lassen sich verschieben.
+      </Text>
+      <PlaceSearch placeholder={`${activeMode.label}: Adresse oder Ort suchen`} getFocus={() => mapCenter.current} onSelect={onPlaceSelected} />
 
       <View style={styles.mapWrapper}>
-        <MapView style={styles.map} initialRegion={initialRegion} onPress={onMapPress} userInterfaceStyle="dark" toolbarEnabled={false}>
+        <MapView
+          ref={mapRef}
+          style={styles.map}
+          initialRegion={initialRegion}
+          onPress={onMapPress}
+          onRegionChangeComplete={(region) => {
+            mapCenter.current = { lat: region.latitude, lng: region.longitude };
+          }}
+          userInterfaceStyle="dark"
+          toolbarEnabled={false}
+        >
           {routeLine.length >= 2 ? <Polyline coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))} strokeColor={colors.mainRoute} strokeWidth={5} /> : null}
           {points.map((p, index) => (
             <Marker
