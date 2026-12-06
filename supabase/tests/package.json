@@ -1,0 +1,12 @@
+{
+  "name": "convoyconnect-db-tests",
+  "private": true,
+  "description": "Tests der Supabase-Migrationen und der Rechtematrix (RLS/RPCs) gegen PGlite",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
+  }
+}

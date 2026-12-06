@@ -1,0 +1,52 @@
+/** Fahrzeuge ohne Positionsmeldung seit mehr als 15 s gelten als "Signal verloren" (FA-12). */
+export const STALE_AFTER_MS = 15_000;
+
+export function isStale(lastSeenMs: number, now: number, staleAfterMs = STALE_AFTER_MS): boolean {
+  return now - lastSeenMs > staleAfterMs;
+}
+
+const numberFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+export function formatDistance(meters: number): string {
+  if (!Number.isFinite(meters)) return '–';
+  if (meters < 1000) return `${Math.max(0, Math.round(meters / 10) * 10)} m`;
+  if (meters < 10_000) return `${numberFormat.format(meters / 1000)} km`;
+  return `${Math.round(meters / 1000)} km`;
+}
+
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return '–';
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
+export function formatAgo(lastSeenMs: number, now: number): string {
+  const seconds = Math.max(0, Math.round((now - lastSeenMs) / 1000));
+  if (seconds < 60) return `vor ${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `vor ${minutes} min`;
+  return `vor ${Math.round(minutes / 60)} h`;
+}
+
+/** Zwei Buchstaben für den Kartenmarker: "Jonas" → "JO", "Marie Kurz" → "MK". */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+/** Lesbare Textfarbe (schwarz/weiß) für eine Hintergrundfarbe nach WCAG-Luminanz (NFA-07). */
+export function contrastTextColor(hex: string): '#000000' | '#FFFFFF' {
+  const value = hex.replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return '#FFFFFF';
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(value.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Kontrast zu Weiß vs. Schwarz vergleichen
+  return (1.05 / (luminance + 0.05)) >= ((luminance + 0.05) / 0.05) ? '#FFFFFF' : '#000000';
+}

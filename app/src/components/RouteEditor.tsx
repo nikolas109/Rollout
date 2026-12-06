@@ -1,0 +1,218 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import MapView, { Marker, Polyline, type MapPressEvent } from 'react-native-maps';
+import { formatDistance, formatDuration } from '@/domain/format';
+import { fromLngLat, regionForPoints, type LatLng } from '@/domain/geo';
+import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import type { RouteResult, Waypoint, WaypointType } from '@/lib/types';
+import { calculateRoute } from '@/services/routingService';
+import { Button } from './Button';
+import { ErrorText } from './ui';
+
+const DEFAULT_REGION = { latitude: 50.45, longitude: 6.95, latitudeDelta: 0.8, longitudeDelta: 0.8 };
+
+const MODES: { type: WaypointType; label: string; icon: string }[] = [
+  { type: 'destination', label: 'Ziel', icon: '🏁' },
+  { type: 'stop', label: 'Wegpunkt', icon: '⛽' },
+  { type: 'meetup', label: 'Treffpunkt', icon: '📍' },
+];
+
+export const WAYPOINT_ICON: Record<WaypointType, string> = { destination: '🏁', stop: '⛽', meetup: '📍' };
+
+/** Reihenfolge der Route: Treffpunkt → Wegpunkte → Ziel */
+function ordered(meetup: Waypoint | null, stops: Waypoint[], destination: Waypoint | null): Waypoint[] {
+  return [...(meetup ? [meetup] : []), ...stops, ...(destination ? [destination] : [])];
+}
+
+/** Karten-Editor für Ziel und Wegpunkte (FA-02, FA-07): Tippen setzt Punkte, Marker sind verschiebbar. */
+export function RouteEditor({
+  initial,
+  submitLabel,
+  onSubmit,
+  validate,
+}: {
+  initial: Waypoint[];
+  submitLabel: string;
+  onSubmit: (waypoints: Waypoint[], route: RouteResult | null) => Promise<void>;
+  validate?: () => string | null;
+}) {
+  const [meetup, setMeetup] = useState<Waypoint | null>(initial.find((w) => w.type === 'meetup') ?? null);
+  const [stops, setStops] = useState<Waypoint[]>(initial.filter((w) => w.type === 'stop'));
+  const [destination, setDestination] = useState<Waypoint | null>(initial.find((w) => w.type === 'destination') ?? null);
+  const [mode, setMode] = useState<WaypointType>(initial.some((w) => w.type === 'destination') ? 'stop' : 'destination');
+  const [routeState, setRouteState] = useState<{ key: string; route: RouteResult } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const points = useMemo(() => ordered(meetup, stops, destination), [meetup, stops, destination]);
+  const coordinateKey = points.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
+  const initialRegion = useMemo(() => regionForPoints(initial) ?? DEFAULT_REGION, [initial]);
+  const hasRoute = points.length >= 2;
+  const route = hasRoute && routeState?.key === coordinateKey ? routeState.route : null;
+  const routing = hasRoute && !route;
+
+  // Vorschau der Hauptroute, sobald sich Punkte ändern (entprellt, schont das API-Limit)
+  useEffect(() => {
+    if (points.length < 2) return;
+    let cancelled = false;
+    const key = coordinateKey;
+    const timer = setTimeout(async () => {
+      const result = await calculateRoute(points);
+      if (!cancelled) setRouteState({ key, route: result });
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coordinateKey]);
+
+  const onMapPress = (event: MapPressEvent) => {
+    const { latitude: lat, longitude: lng } = event.nativeEvent.coordinate;
+    setError(null);
+    if (mode === 'destination') setDestination((prev) => ({ type: 'destination', label: prev?.label ?? 'Ziel', lat, lng }));
+    if (mode === 'meetup') setMeetup((prev) => ({ type: 'meetup', label: prev?.label ?? 'Treffpunkt', lat, lng }));
+    if (mode === 'stop') setStops((prev) => (prev.length >= 20 ? prev : [...prev, { type: 'stop', label: `Wegpunkt ${prev.length + 1}`, lat, lng }]));
+  };
+
+  const updatePoint = (index: number, patch: Partial<Waypoint>) => {
+    const point = points[index];
+    if (point.type === 'destination') setDestination({ ...point, ...patch });
+    else if (point.type === 'meetup') setMeetup({ ...point, ...patch });
+    else {
+      const stopIndex = index - (meetup ? 1 : 0);
+      setStops((prev) => prev.map((s, i) => (i === stopIndex ? { ...s, ...patch } : s)));
+    }
+  };
+
+  const removePoint = (index: number) => {
+    const point = points[index];
+    if (point.type === 'destination') setDestination(null);
+    else if (point.type === 'meetup') setMeetup(null);
+    else {
+      const stopIndex = index - (meetup ? 1 : 0);
+      setStops((prev) => prev.filter((_, i) => i !== stopIndex));
+    }
+  };
+
+  const submit = async () => {
+    const validationError = validate?.() ?? null;
+    if (validationError) return setError(validationError);
+    if (!destination) return setError('Bitte setze ein Ziel: „Ziel“ wählen und auf die Karte tippen.');
+    setSubmitting(true);
+    setError(null);
+    try {
+      const finalRoute = hasRoute ? (route ?? (await calculateRoute(points))) : null;
+      await onSubmit(points.map((p) => ({ ...p, label: p.label.trim() || (p.type === 'destination' ? 'Ziel' : 'Wegpunkt') })), finalRoute);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const routeLine: LatLng[] = route?.geometry.coordinates.map(fromLngLat) ?? [];
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.modes} accessibilityRole="tablist">
+        {MODES.map((m) => (
+          <Pressable
+            key={m.type}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === m.type }}
+            onPress={() => setMode(m.type)}
+            style={[styles.mode, mode === m.type && styles.modeActive]}
+          >
+            <Text style={[styles.modeText, mode === m.type && styles.modeTextActive]}>
+              {m.icon} {m.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.hint}>Tippe auf die Karte, um „{MODES.find((m) => m.type === mode)?.label}“ zu setzen. Marker lassen sich verschieben.</Text>
+
+      <View style={styles.mapWrapper}>
+        <MapView style={styles.map} initialRegion={initialRegion} onPress={onMapPress} userInterfaceStyle="dark" toolbarEnabled={false}>
+          {routeLine.length >= 2 ? <Polyline coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))} strokeColor={colors.mainRoute} strokeWidth={5} /> : null}
+          {points.map((p, index) => (
+            <Marker
+              key={`${p.type}-${index}`}
+              coordinate={{ latitude: p.lat, longitude: p.lng }}
+              title={p.label}
+              draggable
+              onDragEnd={(e) => updatePoint(index, { lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })}
+            >
+              <Text style={styles.markerIcon}>{WAYPOINT_ICON[p.type]}</Text>
+            </Marker>
+          ))}
+        </MapView>
+        {routing ? <ActivityIndicator style={styles.spinner} color={colors.text} /> : null}
+      </View>
+
+      {route ? (
+        <Text style={styles.summary}>
+          Hauptroute: {formatDistance(route.distance_m)} · ca. {formatDuration(route.duration_s)}
+          {route.approximate ? ' (Luftlinie – Routing-Dienst nicht erreichbar)' : ''}
+        </Text>
+      ) : null}
+
+      {points.map((p, index) => (
+        <View key={`${p.type}-row-${index}`} style={styles.pointRow}>
+          <Text style={styles.pointIcon}>{WAYPOINT_ICON[p.type]}</Text>
+          <TextInput
+            accessibilityLabel={`Bezeichnung für ${p.type === 'destination' ? 'Ziel' : p.type === 'meetup' ? 'Treffpunkt' : 'Wegpunkt'}`}
+            value={p.label}
+            onChangeText={(label) => updatePoint(index, { label })}
+            style={styles.pointInput}
+            maxLength={80}
+            placeholderTextColor={colors.textMuted}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel={`${p.label} entfernen`} onPress={() => removePoint(index)} style={styles.removeButton}>
+            <Text style={styles.removeText}>✕</Text>
+          </Pressable>
+        </View>
+      ))}
+
+      <ErrorText>{error}</ErrorText>
+      <Button title={submitLabel} onPress={submit} loading={submitting} size="large" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: spacing.sm },
+  modes: { flexDirection: 'row', gap: spacing.sm },
+  mode: {
+    flex: 1,
+    minHeight: MIN_TOUCH,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  modeText: { color: colors.textMuted, fontWeight: '600' },
+  modeTextActive: { color: '#FFFFFF' },
+  hint: { color: colors.textMuted, fontSize: 13 },
+  mapWrapper: { height: 320, borderRadius: 16, overflow: 'hidden' },
+  map: { flex: 1 },
+  spinner: { position: 'absolute', top: 12, right: 12 },
+  markerIcon: { fontSize: 28 },
+  summary: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  pointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pointIcon: { fontSize: 22, width: 30, textAlign: 'center' },
+  pointInput: {
+    flex: 1,
+    minHeight: MIN_TOUCH,
+    backgroundColor: colors.surface,
+    color: colors.text,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    fontSize: 16,
+  },
+  removeButton: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+  removeText: { color: colors.textMuted, fontSize: 20 },
+});
