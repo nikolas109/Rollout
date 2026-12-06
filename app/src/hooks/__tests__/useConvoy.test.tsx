@@ -69,7 +69,7 @@ jest.mock('@/services/convoyService', () => ({
 jest.mock('@/services/locationService', () => ({
   watchOwnPosition: jest.fn(async (onPosition: (p: object) => void) => {
     onPosition({ lat: 50, lng: 7, heading: null, speed: null });
-    return { stop: jest.fn() };
+    return { watch: { stop: jest.fn() } };
   }),
 }));
 

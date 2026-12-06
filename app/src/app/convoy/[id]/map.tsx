@@ -44,7 +44,7 @@ function RoundButton({ icon, label, onPress }: { icon: string; label: string; on
 export default function LiveMap() {
   useKeepAwake();
   const { userId } = useSession();
-  const { bundle, convoyId, myRole, membersById, positions, ownPosition, locationDenied, banner, dismissBanner, showBanner } = useConvoy();
+  const { bundle, convoyId, myRole, membersById, positions, ownPosition, locationProblem, banner, dismissBanner, showBanner } = useConvoy();
   // FA-11: Hinweis an das betroffene Mitglied und an den Ersteller
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
     if (userId && detachedIds.includes(userId)) {
@@ -256,9 +256,16 @@ export default function LiveMap() {
                 onClose={() => setShowSafety(false)}
               />
             ) : null}
-            {locationDenied && !hideLocationHint ? (
+            {locationProblem && !hideLocationHint ? (
               <Banner
-                banner={{ id: 'location', tone: 'warning', text: 'Standort nicht freigegeben – die anderen sehen dich nicht. Bitte in den Einstellungen erlauben.' }}
+                banner={{
+                  id: 'location',
+                  tone: 'warning',
+                  text:
+                    locationProblem === 'permission'
+                      ? 'Standort nicht freigegeben – die anderen sehen dich nicht. Bitte in den Einstellungen erlauben.'
+                      : 'Standort nicht verfügbar – bitte Standort/GPS einschalten. Die anderen sehen dich gerade nicht.',
+                }}
                 onClose={() => setHideLocationHint(true)}
               />
             ) : null}

@@ -4,7 +4,7 @@ import type { Role } from '@/domain/permissions';
 import { errorMessage, supabase } from '@/lib/supabase';
 import type { ConvoyEvent, LivePosition, Member } from '@/lib/types';
 import { fetchConvoyBundle, fetchPositions, upsertPosition, type ConvoyBundle } from '@/services/convoyService';
-import { watchOwnPosition, type LocationWatch, type OwnPosition } from '@/services/locationService';
+import { watchOwnPosition, type LocationProblem, type LocationWatch, type OwnPosition } from '@/services/locationService';
 
 /** Broadcast alle 2–3 s, DB-Upsert alle 20–30 s (KONZEPT_V2.md 7.1) */
 export const BROADCAST_INTERVAL_MS = 2500;
@@ -22,7 +22,7 @@ type ConvoyContextValue = {
   /** Live-Positionen aller Mitglieder inklusive der eigenen */
   positions: Record<string, LivePosition>;
   ownPosition: OwnPosition | null;
-  locationDenied: boolean;
+  locationProblem: LocationProblem | null;
   /** Die eigene Person wurde entfernt (US-MO-03) */
   removed: boolean;
   banner: Banner | null;
@@ -79,7 +79,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   const [error, setError] = useState<string | null>(null);
   const [positions, setPositions] = useState<Record<string, LivePosition>>({});
   const [ownPosition, setOwnPosition] = useState<OwnPosition | null>(null);
-  const [locationDenied, setLocationDenied] = useState(false);
+  const [locationProblem, setLocationProblem] = useState<LocationProblem | null>(null);
   const [removed, setRemoved] = useState(false);
   const [banner, setBanner] = useState<Banner | null>(null);
 
@@ -258,14 +258,14 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       setPositions((prev) => ({ ...prev, [userId]: { userId, ...p, lastSeen: Date.now() } }));
       if (lastPersist === 0) persist();
     })
-      .then((w) => {
-        if (stopped) w?.stop();
-        else watch = w;
-        setLocationDenied(!w);
+      .then((result) => {
+        if (stopped) result.watch?.stop();
+        else watch = result.watch ?? null;
+        setLocationProblem(result.problem ?? null);
       })
       .catch((e) => {
         console.warn('Standort nicht verfügbar', errorMessage(e));
-        setLocationDenied(true);
+        setLocationProblem('unavailable');
       });
 
     const broadcastTimer = setInterval(() => {
@@ -299,7 +299,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       membersById,
       positions: visiblePositions,
       ownPosition: visibleOwnPosition,
-      locationDenied,
+      locationProblem,
       removed,
       banner,
       dismissBanner,
@@ -307,7 +307,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       expectExit,
       reload,
     }),
-    [convoyId, loading, error, bundle, myRole, membersById, visiblePositions, visibleOwnPosition, locationDenied, removed, banner, dismissBanner, showBanner, expectExit, reload],
+    [convoyId, loading, error, bundle, myRole, membersById, visiblePositions, visibleOwnPosition, locationProblem, removed, banner, dismissBanner, showBanner, expectExit, reload],
   );
 
   return <ConvoyContext.Provider value={value}>{children}</ConvoyContext.Provider>;
