@@ -35,6 +35,7 @@ export default function ConvoyLayout() {
         <Stack.Screen name="map" options={{ headerShown: false }} />
         <Stack.Screen name="members" options={{ title: 'Teilnehmende', presentation: 'modal' }} />
         <Stack.Screen name="route" options={{ title: 'Route bearbeiten' }} />
+        <Stack.Screen name="plan" options={{ title: 'Neue Fahrt planen' }} />
       </Stack>
     </ConvoyProvider>
   );

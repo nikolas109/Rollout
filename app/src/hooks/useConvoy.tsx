@@ -83,9 +83,11 @@ function bannerForEvent(event: ConvoyEvent, userId: string): Omit<Banner, 'id'> 
     case 'member_removed':
       return { text: `${name} wurde aus der Kolonne entfernt.`, tone: 'info' };
     case 'status':
-      return event.payload.status === 'active'
-        ? { text: '🚦 Die Fahrt hat begonnen – dein Standort wird jetzt geteilt.', tone: 'success' }
-        : { text: '🏁 Die Fahrt wurde beendet. Standortfreigabe ist aus.', tone: 'info' };
+      if (event.payload.status === 'active') return { text: '🚦 Die Fahrt hat begonnen – dein Standort wird jetzt geteilt.', tone: 'success' };
+      if (event.payload.status === 'planned') {
+        return byMe ? { text: 'Neue Fahrt geplant.', tone: 'success' } : { text: `🗺️ Neue Fahrt geplant von ${name}`, tone: 'info' };
+      }
+      return { text: '🏁 Die Fahrt wurde beendet. Standortfreigabe ist aus.', tone: 'info' };
     case 'quick_status': {
       if (byMe) return null;
       const status = QUICK_STATUS[event.payload.status as QuickStatus];

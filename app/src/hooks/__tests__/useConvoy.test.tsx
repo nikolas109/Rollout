@@ -61,6 +61,7 @@ jest.mock('@/services/convoyService', () => ({
     waypoints: [],
     inviteCode: null,
     lastEvent: null,
+    trips: [],
   })),
   fetchPositions: jest.fn(async () => []),
   upsertPosition: jest.fn(async () => undefined),

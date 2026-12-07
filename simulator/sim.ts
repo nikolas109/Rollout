@@ -137,12 +137,13 @@ async function main() {
   }
   console.log(`✅ Alle in der Kolonne ${convoyId}. Warte auf „Fahrt starten“ in der App …`);
 
+  // Kolonnen sind dauerhaft (Issue #6): Nach einer beendeten Fahrt wird auf die nächste geplante gewartet
   let state = await loadConvoy(drivers[0].client, convoyId);
-  while (state.convoy.status === 'planned') {
+  if (state.convoy.status === 'ended') console.log('🏁 Die letzte Fahrt ist beendet. Warte, bis eine neue Fahrt geplant und gestartet wird …');
+  while (state.convoy.status !== 'active') {
     await sleep(3000);
     state = await loadConvoy(drivers[0].client, convoyId);
   }
-  if (state.convoy.status === 'ended') throw new Error('Die Fahrt ist bereits beendet.');
   if (state.line.length < 2) throw new Error('Die Kolonne hat keine Route.');
 
   // Erst jetzt abonnieren: Die Senderechte werden beim Beitritt zum Kanal gecacht (nur bei aktiver Fahrt erlaubt)

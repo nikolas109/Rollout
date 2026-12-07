@@ -7,6 +7,7 @@ export type Action =
   | 'leave'
   | 'invite'
   | 'editRoute'
+  | 'planTrip'
   | 'removeMembers'
   | 'manageModerators'
   | 'startEnd'
@@ -20,6 +21,8 @@ const MATRIX: Record<Action, readonly Role[]> = {
   leave: ['moderator', 'member'],
   invite: ['owner', 'moderator'],
   editRoute: ['owner', 'moderator'],
+  /** Neue Fahrt in derselben Kolonne planen (Issue #6) */
+  planTrip: ['owner', 'moderator'],
   removeMembers: ['owner', 'moderator'],
   manageModerators: ['owner'],
   startEnd: ['owner'],
@@ -58,6 +61,6 @@ export const ROLE_ICON: Record<Role, string> = {
 
 export const ROLE_DESCRIPTION: Record<Role, string> = {
   owner: 'Startet und beendet die Fahrt, vergibt Moderatorrechte und kann alles, was Moderatoren können.',
-  moderator: 'Lädt ein, ändert Ziel und Wegpunkte und kann Mitglieder entfernen.',
+  moderator: 'Lädt ein, ändert Ziel und Wegpunkte, plant neue Fahrten und kann Mitglieder entfernen.',
   member: 'Sieht die Live-Karte und kann sich zu anderen Fahrzeugen navigieren lassen.',
 };

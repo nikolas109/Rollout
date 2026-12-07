@@ -10,7 +10,7 @@ import { MemberList } from '@/components/MemberList';
 import { RoleBadge } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { Card, ErrorText, Heading, Muted, Screen } from '@/components/ui';
-import { formatDistance, formatDuration } from '@/domain/format';
+import { formatDate, formatDistance, formatDuration } from '@/domain/format';
 import { regionForPoints } from '@/domain/geo';
 import { can, ROLE_DESCRIPTION } from '@/domain/permissions';
 import { useRouteLine } from '@/hooks/useConvoyAnalysis';
@@ -65,7 +65,7 @@ export default function Lobby() {
     );
   }
 
-  const { convoy, members, waypoints, inviteCode } = bundle;
+  const { convoy, members, waypoints, inviteCode, trips } = bundle;
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key);
@@ -178,11 +178,16 @@ export default function Lobby() {
               ? ` · Dauer ${formatDuration((Date.parse(convoy.ended_at) - Date.parse(convoy.started_at)) / 1000)}`
               : ''}
           </Muted>
-          <Muted>Alle Positionsdaten wurden gelöscht, der Einladungscode ist ungültig.</Muted>
+          <Muted>Alle Positionsdaten wurden gelöscht. Mitglieder, Rollen und Einladungscode bleiben für die nächste Fahrt erhalten.</Muted>
+          {can(myRole, 'planTrip') ? (
+            <Button title="Neue Fahrt planen" icon="🗺️" size="large" onPress={() => router.push(`/convoy/${convoyId}/plan`)} />
+          ) : (
+            <Muted>⏳ Der Ersteller oder ein Moderator kann die nächste Fahrt planen.</Muted>
+          )}
         </Card>
       ) : null}
 
-      {inviteCode && can(myRole, 'invite') && convoy.status !== 'ended' ? (
+      {inviteCode && can(myRole, 'invite') ? (
         <Card>
           <Heading>Einladen</Heading>
           <View style={styles.invite}>
@@ -201,10 +206,23 @@ export default function Lobby() {
       ) : null}
 
       <Heading>Teilnehmende ({members.length})</Heading>
-      {myRole === 'owner' && members.length > 1 && convoy.status !== 'ended' ? (
+      {myRole === 'owner' && members.length > 1 ? (
         <Muted>Du kannst nicht mitfahren? Übertrage die Ersteller-Rolle über „Mehr …“ bei einer Person.</Muted>
       ) : null}
       <MemberList convoyId={convoyId} members={members} myId={userId} myRole={myRole} />
+
+      {trips.length > 0 ? (
+        <Card>
+          <Heading>Vergangene Fahrten ({trips.length})</Heading>
+          {trips.map((trip) => (
+            <Text key={trip.id} style={styles.trip}>
+              🏁 {formatDate(trip.ended_at)} · {trip.destination_label ?? 'Ziel unbekannt'}
+              {trip.distance_m ? ` · ${formatDistance(trip.distance_m)}` : ''} · {trip.participants}{' '}
+              {trip.participants === 1 ? 'Person' : 'Personen'}
+            </Text>
+          ))}
+        </Card>
+      ) : null}
 
       {convoy.status !== 'ended' && can(myRole, 'editRoute') ? (
         <Button title="Ziel & Wegpunkte bearbeiten" icon="✏️" variant="secondary" onPress={() => router.push(`/convoy/${convoyId}/route`)} />
@@ -281,6 +299,7 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   markerIcon: { fontSize: 24 },
   waypoint: { color: colors.text, fontSize: 15 },
+  trip: { color: colors.text, fontSize: 15 },
   invite: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
   qr: { padding: spacing.sm, backgroundColor: '#FFFFFF', borderRadius: 12 },
   codeBox: { flex: 1, gap: spacing.sm },

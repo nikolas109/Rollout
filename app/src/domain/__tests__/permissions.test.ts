@@ -7,6 +7,7 @@ const expected: Record<Action, Record<Role, boolean>> = {
   leave: { owner: false, moderator: true, member: true },
   invite: { owner: true, moderator: true, member: false },
   editRoute: { owner: true, moderator: true, member: false },
+  planTrip: { owner: true, moderator: true, member: false },
   removeMembers: { owner: true, moderator: true, member: false },
   manageModerators: { owner: true, moderator: false, member: false },
   startEnd: { owner: true, moderator: false, member: false },

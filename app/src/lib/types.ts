@@ -27,6 +27,17 @@ export type Convoy = {
   ended_at: string | null;
 };
 
+/** Beendete Fahrt einer Kolonne (Verlauf, Issue #6) – nur Zusammenfassung, keine Positionen */
+export type Trip = {
+  id: string;
+  destination_label: string | null;
+  distance_m: number | null;
+  duration_s: number | null;
+  participants: number;
+  started_at: string | null;
+  ended_at: string;
+};
+
 export type Member = {
   convoy_id: string;
   user_id: string;

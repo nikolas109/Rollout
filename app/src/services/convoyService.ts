@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Convoy, ConvoyEvent, LivePosition, Member, RouteResult, Waypoint } from '@/lib/types';
+import type { Convoy, ConvoyEvent, LivePosition, Member, RouteResult, Trip, Waypoint } from '@/lib/types';
 import type { Role } from '@/domain/permissions';
 import type { QuickStatus } from '@/domain/quickStatus';
 
@@ -41,13 +41,15 @@ export type ConvoyBundle = {
   convoy: Convoy;
   members: Member[];
   waypoints: Waypoint[];
-  /** null, wenn die eigene Rolle den Code nicht sehen darf oder die Fahrt beendet ist */
+  /** null, wenn die eigene Rolle den Code nicht sehen darf */
   inviteCode: string | null;
   lastEvent: ConvoyEvent | null;
+  /** Vergangene Fahrten, neueste zuerst (Issue #6) */
+  trips: Trip[];
 };
 
 export async function fetchConvoyBundle(convoyId: string): Promise<ConvoyBundle | null> {
-  const [convoyRes, membersRes, waypointsRes, inviteRes, eventRes] = await Promise.all([
+  const [convoyRes, membersRes, waypointsRes, inviteRes, eventRes, tripsRes] = await Promise.all([
     supabase.from('convoys').select(CONVOY_COLUMNS).eq('id', convoyId).maybeSingle(),
     supabase
       .from('convoy_members')
@@ -65,6 +67,12 @@ export async function fetchConvoyBundle(convoyId: string): Promise<ConvoyBundle 
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from('trips')
+      .select('id, destination_label, distance_m, duration_s, participants, started_at, ended_at')
+      .eq('convoy_id', convoyId)
+      .order('ended_at', { ascending: false })
+      .limit(20),
   ]);
 
   const convoy = unwrap(convoyRes) as Convoy | null;
@@ -80,6 +88,8 @@ export async function fetchConvoyBundle(convoyId: string): Promise<ConvoyBundle 
     })),
     inviteCode: (inviteRes.data as { code: string } | null)?.code ?? null,
     lastEvent: (eventRes.data as ConvoyEvent | null) ?? null,
+    // Verlauf ist Zusatzinfo: fehlt er (z. B. Migration noch nicht eingespielt), bleibt die Kolonne nutzbar
+    trips: tripsRes.error ? [] : ((tripsRes.data ?? []) as Trip[]),
   };
 }
 
@@ -129,6 +139,9 @@ export const convoyApi = {
     rpc<void>('set_member_role', { p_convoy: convoyId, p_user: userId, p_role: role }),
   removeMember: (convoyId: string, userId: string) =>
     rpc<void>('remove_member', { p_convoy: convoyId, p_user: userId }),
+  /** Neue Fahrt nach einer beendeten planen (Issue #6) */
+  planTrip: (convoyId: string, waypoints: Waypoint[], route: RouteResult | null) =>
+    rpc<void>('plan_trip', { p_convoy: convoyId, p_waypoints: waypoints, p_route: routePayload(route) }),
   updateRoute: (convoyId: string, waypoints: Waypoint[], route: RouteResult | null) =>
     rpc<void>('update_route', { p_convoy: convoyId, p_waypoints: waypoints, p_route: routePayload(route) }),
   setQuickStatus: (convoyId: string, status: QuickStatus | null) =>

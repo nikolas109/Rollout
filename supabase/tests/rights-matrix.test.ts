@@ -281,11 +281,11 @@ describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', ()
     await rejects(rpc(db, owner, 'delete_convoy', { p_convoy: convoyId }), /zuerst beendet/);
   });
 
-  test('Beenden löscht Positionen und macht den Code ungültig', async () => {
+  test('Beenden löscht Positionen, Mitglieder und Code bleiben (Issue #6)', async () => {
     await rpc(db, owner, 'end_convoy', { p_convoy: convoyId });
     assert.equal(await count(owner, 'select * from positions'), 0);
-    assert.equal(await count(owner, 'select * from convoy_invites'), 0);
-    await rejects(rpc(db, outsider, 'join_convoy', { p_code: inviteCode }), /Code ist ungültig/);
+    assert.equal(await count(owner, 'select * from convoy_invites where convoy_id = $1', [convoyId]), 1);
+    assert.equal(await count(owner, 'select * from convoy_members where convoy_id = $1', [convoyId]), 3);
     await rejects(position(member), /row-level security/);
   });
 

@@ -50,3 +50,11 @@ export function contrastTextColor(hex: string): '#000000' | '#FFFFFF' {
   // Kontrast zu Weiß vs. Schwarz vergleichen
   return (1.05 / (luminance + 0.05)) >= ((luminance + 0.05) / 0.05) ? '#FFFFFF' : '#000000';
 }
+
+/** Datum für den Fahrtenverlauf: "07.12.2026" (Ortszeit); ungültige Werte → "–" */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '–';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
+}

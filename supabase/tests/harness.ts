@@ -43,14 +43,23 @@ const SUPABASE_STUBS = `
 
 export type Tx = Transaction;
 
-export async function createDatabase(): Promise<PGlite> {
+const migrationFiles = () => readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+
+/** Spielt die Migrationen ein; mit "before" nur die, deren Dateiname davor liegt (Test von Datenübernahmen). */
+export async function createDatabase(options: { before?: string } = {}): Promise<PGlite> {
   const db = await PGlite.create();
   await db.exec(SUPABASE_STUBS);
-  const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
-  for (const file of files) {
+  for (const file of migrationFiles().filter((f) => !options.before || f < options.before)) {
     await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
   }
   return db;
+}
+
+/** Spielt eine einzelne Migration nach (Dateiname beginnt mit prefix). */
+export async function applyMigration(db: PGlite, prefix: string): Promise<void> {
+  const file = migrationFiles().find((f) => f.startsWith(prefix));
+  if (!file) throw new Error(`Migration ${prefix} nicht gefunden`);
+  await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
 }
 
 /** Führt fn als angemeldete Person (Rolle "authenticated") in einer Transaktion aus. */
