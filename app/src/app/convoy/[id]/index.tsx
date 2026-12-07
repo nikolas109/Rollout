@@ -16,6 +16,7 @@ import { can, ROLE_DESCRIPTION } from '@/domain/permissions';
 import { useRouteLine } from '@/hooks/useConvoyAnalysis';
 import { useConvoy } from '@/hooks/useConvoy';
 import { STATUS_LABEL } from '@/lib/labels';
+import { goToOverview } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
@@ -31,7 +32,7 @@ function inviteUrl(code: string): string {
 
 function BackHome() {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Zur Übersicht" onPress={() => router.dismissTo('/')} style={styles.headerButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Zur Übersicht" onPress={goToOverview} style={styles.headerButton}>
       <Text style={styles.headerButtonText}>‹ Übersicht</Text>
     </Pressable>
   );
@@ -140,7 +141,10 @@ export default function Lobby() {
       ))}
 
       {convoy.status === 'active' ? (
-        <Button title="Zur Live-Karte" icon="🗺️" size="large" onPress={() => router.push(`/convoy/${convoyId}/map`)} />
+        <>
+          <Button title="Zur Live-Karte" icon="🗺️" size="large" onPress={() => router.push(`/convoy/${convoyId}/map`)} />
+          <Muted>🚗 Die Fahrt läuft. Dein Standort wird geteilt, solange diese Kolonne geöffnet ist.</Muted>
+        </>
       ) : null}
       {convoy.status === 'planned' && can(myRole, 'startEnd') ? (
         <Button

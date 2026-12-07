@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionMenu, type MenuAction } from '@/components/ActionMenu';
@@ -25,6 +25,7 @@ import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStat
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
 import { DARK_MAP_STYLE } from '@/lib/mapStyle';
+import { goToLobby, goToOverview } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
@@ -99,11 +100,20 @@ export default function LiveMap() {
 
   // Fahrt wurde beendet → zurück in die Lobby (Zusammenfassung)
   useEffect(() => {
-    if (convoy && convoy.status !== 'active') {
-      if (router.canGoBack()) router.back();
-      else router.replace(`/convoy/${convoyId}`);
-    }
+    if (convoy && convoy.status !== 'active') goToLobby(convoyId);
   }, [convoy, convoyId]);
+
+  // Android-Zurück-Taste führt in die Lobby, statt nichts zu tun oder die App zu schließen (Issue #7).
+  // Die Fahrt läuft dort weiter.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        goToLobby(convoyId);
+        return true;
+      });
+      return () => subscription.remove();
+    }, [convoyId]),
+  );
 
   const initialRegion = useMemo(
     () => regionForPoints([...routeLine, ...waypoints, ...Object.values(positions)]) ?? undefined,
@@ -246,6 +256,12 @@ export default function LiveMap() {
     demo.mode
       ? { label: '🧪 Demo-Modus beenden', hint: 'Zurück zum echten GPS-Standort.', onPress: demo.stop }
       : { label: '🧪 Demo-Modus starten', hint: 'Simulierte eigene Fahrt für Präsentationen.', onPress: startDemo },
+    { label: '‹ Zur Lobby', hint: 'Die Fahrt läuft weiter, dein Standort wird weiter geteilt.', onPress: () => goToLobby(convoyId) },
+    {
+      label: '🏠 Zur Übersicht',
+      hint: 'Die Fahrt läuft weiter. Deinen Standort teilst du erst wieder, wenn du die Kolonne öffnest.',
+      onPress: goToOverview,
+    },
     ...(can(myRole, 'startEnd') ? [{ label: '🏁 Fahrt beenden', destructive: true, onPress: endRide }] : []),
   ];
 
@@ -352,7 +368,7 @@ export default function LiveMap() {
             ) : null}
           </View>
           <View style={styles.roundColumn}>
-            <RoundButton icon="‹" label="Zur Lobby" onPress={() => router.back()} />
+            <RoundButton icon="‹" label="Zur Lobby" onPress={() => goToLobby(convoyId)} />
             <RoundButton icon="👥" label="Teilnehmende anzeigen" onPress={() => router.push(`/convoy/${convoyId}/members`)} />
             {can(myRole, 'editRoute') ? <RoundButton icon="✏️" label="Route bearbeiten" onPress={() => router.push(`/convoy/${convoyId}/route`)} /> : null}
             <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={recenter} />
