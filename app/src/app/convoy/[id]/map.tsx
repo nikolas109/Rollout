@@ -22,7 +22,6 @@ import {
 } from '@/domain/navigation';
 import { can } from '@/domain/permissions';
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
-import { isAnnounceableStep, nextAnnouncement, stepKey } from '@/domain/speech';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
 import { DARK_MAP_STYLE } from '@/lib/mapStyle';
@@ -32,7 +31,6 @@ import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import type { RouteResult } from '@/lib/types';
 import { convoyApi } from '@/services/convoyService';
 import { calculateRoute, openInMapsApp } from '@/services/routingService';
-import { isSpeechMuted, say, setSpeechMuted } from '@/services/speechService';
 
 let safetyNoticeShown = false;
 
@@ -69,7 +67,6 @@ export default function LiveMap() {
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
     if (userId && detachedIds.includes(userId)) {
       showBanner('⚠ Du hast den Anschluss verloren – „Route zur Gruppe“ hilft dir zurück.', 'warning');
-      say('Achtung, du hast den Anschluss an die Gruppe verloren.');
     } else if (myRole === 'owner') {
       const names = detachedIds.map((id) => membersById[id]?.profile?.display_name ?? 'Jemand').join(', ');
       showBanner(`⚠ Abgerissen: ${names}. Soll die Gruppe warten?`, 'warning');
@@ -83,10 +80,8 @@ export default function LiveMap() {
   const [showSafety, setShowSafety] = useState(!safetyNoticeShown);
   const [hideLocationHint, setHideLocationHint] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [muted, setMuted] = useState(isSpeechMuted);
   const lastCalc = useRef<LastCalculation | null>(null);
   const calculating = useRef(false);
-  const announced = useRef(new Set<string>());
 
   const convoy = bundle?.convoy;
   const waypoints = bundle?.waypoints ?? [];
@@ -120,7 +115,6 @@ export default function LiveMap() {
     setNavTargetId(null);
     setNavRoute(null);
     lastCalc.current = null;
-    announced.current.clear();
   }, []);
 
   const startNavigation = (targetId: string) => {
@@ -130,7 +124,6 @@ export default function LiveMap() {
     }
     setSelectedId(null);
     lastCalc.current = null;
-    announced.current.clear();
     setNavRoute(null);
     setNavTargetId(targetId);
   };
@@ -141,13 +134,12 @@ export default function LiveMap() {
     navInputs.current = { me, target, targetName: navTargetId ? nameOf(navTargetId) : '', route: navRoute };
   });
 
-  // Navigation zu beweglichem Ziel: Neuberechnung alle 30 s bzw. bei > 200 m Zielbewegung (US-MI-03),
-  // nächster Abbiegehinweis wird vorgelesen (6.3)
+  // Navigation zu beweglichem Ziel: Neuberechnung alle 30 s bzw. bei > 200 m Zielbewegung (US-MI-03)
   useEffect(() => {
     if (!navTargetId) return;
     let cancelled = false;
     const step = () => {
-      const { me: origin, target: current, targetName, route } = navInputs.current;
+      const { me: origin, target: current, targetName } = navInputs.current;
       if (!current) {
         showBanner(`${targetName} ist nicht mehr auf der Karte – Navigation beendet.`, 'info');
         stopNavigation();
@@ -157,34 +149,17 @@ export default function LiveMap() {
       const targetPos = { lat: current.lat, lng: current.lng };
       if (hasReachedTarget(origin, targetPos)) {
         showBanner(`✅ Du bist wieder bei ${targetName}!`, 'success');
-        say(`Du bist wieder bei ${targetName}.`);
         stopNavigation();
         return;
       }
 
-      if (route) {
-        const routeLinePoints = route.geometry.coordinates.map(fromLngLat);
-        const upcomingStep = nextStep(route.steps, routeLinePoints, origin);
-        if (upcomingStep && isAnnounceableStep(upcomingStep.step.type)) {
-          const key = stepKey(upcomingStep.step.instruction, upcomingStep.step.location);
-          const announcement = nextAnnouncement(key, upcomingStep.step.instruction, upcomingStep.distanceM, announced.current);
-          if (announcement) {
-            announced.current.add(announcement.key);
-            say(announcement.text);
-          }
-        }
-      }
-
       const now = Date.now();
       if (calculating.current || !shouldRecalculateRoute(lastCalc.current, now, targetPos, origin)) return;
-      const isFirst = lastCalc.current === null;
       calculating.current = true;
       lastCalc.current = { at: now, target: targetPos, origin };
       calculateRoute([origin, targetPos])
         .then((result) => {
-          if (cancelled) return;
-          setNavRoute(result);
-          if (isFirst) say(`Route zu ${targetName} gestartet.`);
+          if (!cancelled) setNavRoute(result);
         })
         .finally(() => {
           calculating.current = false;
@@ -264,11 +239,6 @@ export default function LiveMap() {
       ],
     );
 
-  const toggleMuted = () => {
-    setSpeechMuted(!muted);
-    setMuted(!muted);
-  };
-
   const menuActions: MenuAction[] = [
     paused
       ? { label: '▶ Standortfreigabe fortsetzen', onPress: togglePaused }
@@ -276,7 +246,6 @@ export default function LiveMap() {
     demo.mode
       ? { label: '🧪 Demo-Modus beenden', hint: 'Zurück zum echten GPS-Standort.', onPress: demo.stop }
       : { label: '🧪 Demo-Modus starten', hint: 'Simulierte eigene Fahrt für Präsentationen.', onPress: startDemo },
-    { label: muted ? '🔊 Sprachansagen einschalten' : '🔇 Sprachansagen ausschalten', onPress: toggleMuted },
     ...(can(myRole, 'startEnd') ? [{ label: '🏁 Fahrt beenden', destructive: true, onPress: endRide }] : []),
   ];
 
@@ -398,17 +367,7 @@ export default function LiveMap() {
         <DemoPanel demo={demo} />
         {navTargetId ? (
           <View style={styles.panel}>
-            <View style={styles.titleRow}>
-              <Text style={[styles.panelTitle, styles.flex]}>➜ Route zu {nameOf(navTargetId)}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={muted ? 'Sprachansagen einschalten' : 'Sprachansagen ausschalten'}
-                onPress={toggleMuted}
-                style={styles.close}
-              >
-                <Text style={styles.closeText}>{muted ? '🔇' : '🔊'}</Text>
-              </Pressable>
-            </View>
+            <Text style={styles.panelTitle}>➜ Route zu {nameOf(navTargetId)}</Text>
             {upcoming ? (
               <Text style={styles.instruction}>
                 In {formatDistance(upcoming.distanceM)}: {upcoming.step.instruction}
@@ -540,7 +499,6 @@ const styles = StyleSheet.create({
   close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
   closeText: { color: colors.textMuted, fontSize: 22 },
   markerWrap: { alignItems: 'center' },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
   quickBadge: { fontSize: 20, marginBottom: -4 },
   tagLabel: {
     marginTop: 2,
