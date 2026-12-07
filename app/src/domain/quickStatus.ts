@@ -3,7 +3,7 @@ export type QuickStatus = 'fuel' | 'break' | 'breakdown';
 
 export const QUICK_STATUS: Record<QuickStatus, { icon: string; label: string }> = {
   fuel: { icon: '⛽', label: 'Tankstopp' },
-  break: { icon: '☕', label: 'Pause' },
+  break: { icon: '🚬', label: 'Pause' },
   breakdown: { icon: '⚠️', label: 'Panne' },
 };
 
