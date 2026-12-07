@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "ConvoyConnect",
+    "slug": "convoyconnect",
+    "version": "0.3.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "convoyconnect",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "de.convoyconnect.app"
+    },
+    "android": {
+      "package": "de.convoyconnect.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F172A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "ConvoyConnect teilt deinen Standort nur während einer aktiven Kolonnenfahrt mit den Mitfahrenden."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ConvoyConnect nutzt die Kamera nur zum Scannen von Einladungs-QR-Codes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}
