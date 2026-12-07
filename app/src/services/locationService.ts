@@ -43,3 +43,19 @@ export async function watchOwnPosition(onPosition: (p: OwnPosition) => void): Pr
   }
   return { problem: 'unavailable' };
 }
+
+/**
+ * Einmalige Standortabfrage, z. B. als Treffpunkt im Assistenten (Issue #5).
+ * ask = false fragt nicht nach der Berechtigung, sondern nutzt sie nur, wenn sie schon erteilt ist.
+ */
+export async function getCurrentPosition({ ask }: { ask: boolean }): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const permission = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
+    if (permission.status !== 'granted') return null;
+    const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return { lat: location.coords.latitude, lng: location.coords.longitude };
+  } catch (error) {
+    console.warn('Standort nicht verfügbar:', error instanceof Error ? error.message : error);
+    return null;
+  }
+}

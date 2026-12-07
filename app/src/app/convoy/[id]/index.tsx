@@ -1,11 +1,10 @@
-import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import QRCode from 'react-native-qrcode-svg';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
+import { InviteCard } from '@/components/InviteCard';
 import { MemberList } from '@/components/MemberList';
 import { RoleBadge } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
@@ -21,14 +20,6 @@ import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import { convoyApi } from '@/services/convoyService';
-
-/**
- * Einladungslink, der zur laufenden Umgebung passt: in Expo Go exp://…/--/join?code=…,
- * in einer eigenen App-Version convoyconnect://join?code=… – so öffnet auch die normale Handykamera den Beitritt.
- */
-function inviteUrl(code: string): string {
-  return Linking.createURL('join', { queryParams: { code } });
-}
 
 function BackHome() {
   return (
@@ -83,13 +74,6 @@ export default function Lobby() {
       { text: 'Abbrechen', style: 'cancel' },
       { text: confirmText, style: 'destructive', onPress: () => run(key, action) },
     ]);
-
-  const shareInvite = () => {
-    if (!inviteCode) return;
-    Share.share({
-      message: `Komm mit zur Ausfahrt „${convoy.name}“ in ConvoyConnect! Code: ${inviteCode}\n${inviteUrl(inviteCode)}`,
-    });
-  };
 
   const region = regionForPoints([...waypoints, ...routeLine]);
 
@@ -187,23 +171,7 @@ export default function Lobby() {
         </Card>
       ) : null}
 
-      {inviteCode && can(myRole, 'invite') ? (
-        <Card>
-          <Heading>Einladen</Heading>
-          <View style={styles.invite}>
-            <View style={styles.qr}>
-              <QRCode value={inviteUrl(inviteCode)} size={150} backgroundColor="#FFFFFF" color="#000000" />
-            </View>
-            <View style={styles.codeBox}>
-              <Muted>Code</Muted>
-              <Text selectable style={styles.code} accessibilityLabel={`Einladungscode ${inviteCode.split('').join(' ')}`}>
-                {inviteCode}
-              </Text>
-              <Button title="Teilen" icon="📤" variant="secondary" onPress={shareInvite} />
-            </View>
-          </View>
-        </Card>
-      ) : null}
+      {inviteCode && can(myRole, 'invite') ? <InviteCard code={inviteCode} convoyName={convoy.name} /> : null}
 
       <Heading>Teilnehmende ({members.length})</Heading>
       {myRole === 'owner' && members.length > 1 ? (
@@ -300,8 +268,4 @@ const styles = StyleSheet.create({
   markerIcon: { fontSize: 24 },
   waypoint: { color: colors.text, fontSize: 15 },
   trip: { color: colors.text, fontSize: 15 },
-  invite: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
-  qr: { padding: spacing.sm, backgroundColor: '#FFFFFF', borderRadius: 12 },
-  codeBox: { flex: 1, gap: spacing.sm },
-  code: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: 4 },
 });

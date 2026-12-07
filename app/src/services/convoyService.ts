@@ -93,6 +93,14 @@ export async function fetchConvoyBundle(convoyId: string): Promise<ConvoyBundle 
   };
 }
 
+/** Einladungscode direkt nach dem Erstellen (Einladen-Schritt des Assistenten, Issue #5) */
+export async function fetchInviteCode(convoyId: string): Promise<string | null> {
+  const row = unwrap(await supabase.from('convoy_invites').select('code').eq('convoy_id', convoyId).maybeSingle()) as {
+    code: string;
+  } | null;
+  return row?.code ?? null;
+}
+
 export async function fetchPositions(convoyId: string): Promise<LivePosition[]> {
   const rows = unwrap(
     await supabase.from('positions').select('user_id, lat, lng, heading, speed, updated_at').eq('convoy_id', convoyId),
