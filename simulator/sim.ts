@@ -2,8 +2,8 @@
 // und fahren nach dem Fahrtstart entlang der Hauptroute. Jedes Fahrzeug ist ein echter (anonymer) Nutzer –
 // es gelten also dieselben RLS-Regeln wie für die App.
 //
-// Start:  npm start -- --code K7X2QP [--vehicles 4] [--speed 80] [--spacing 250] [--hold 60] [--leave]
-// Tasten: l = Lea hält an der Ampel · c = Lea holt auf · p = Pause/Weiter · q = Beenden
+// Start:  npm start -- --code K7X2QP [--vehicles 4] [--drivers "Julian=BMW M2,Maxi=Lexus IS200"] [--speed 80] [--spacing 250] [--hold 60] [--leave]
+// Tasten: l = letztes Fahrzeug (Lea) hält an der Ampel · c = es holt auf · p = Pause/Weiter · q = Beenden
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +33,7 @@ const { values: args } = parseArgs({
     spacing: { type: 'string', default: '250' },
     hold: { type: 'string', default: '60' },
     leave: { type: 'boolean', default: false },
+    drivers: { type: 'string' },
   },
 });
 
@@ -45,10 +46,31 @@ if (!url || !key || !args.code) {
   process.exit(1);
 }
 
-const vehicleCount = Math.min(DRIVERS.length + 1, Math.max(1, Number(args.vehicles)));
+const CUSTOM_COLORS = ['#DC2626', '#16A34A', '#9333EA', '#0891B2', '#DB2777', '#F59E0B', '#4F46E5', '#65A30D'];
+
+/** --drivers "Julian=BMW M2,Maxi=Lexus IS200" → eigene Fahrer statt der Standardbesetzung */
+function parseDrivers(spec: string) {
+  return spec
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry, i) => {
+      const [name, model] = entry.split('=').map((s) => s.trim());
+      return { name, color: CUSTOM_COLORS[i % CUSTOM_COLORS.length], model: model || null };
+    });
+}
+
 const speedMps = Number(args.speed) / 3.6;
 const holdMs = Number(args.hold) * 1000;
-const profiles = [...DRIVERS.slice(0, vehicleCount - 1), LAG_DRIVER];
+const profiles: { name: string; color: string; model: string | null }[] = args.drivers
+  ? parseDrivers(args.drivers)
+  : [...DRIVERS.slice(0, Math.min(DRIVERS.length + 1, Math.max(1, Number(args.vehicles))) - 1), LAG_DRIVER];
+if (profiles.length === 0 || profiles.some((p) => !p.name)) {
+  console.error('--drivers erwartet z. B. "Julian=BMW M2,Maxi=Lexus IS200"');
+  process.exit(1);
+}
+/** Das letzte Fahrzeug ist das, das mit [l] an der Ampel zurückfällt */
+const lagDriver = profiles[profiles.length - 1];
 
 type Driver = (typeof profiles)[number] & { client: SupabaseClient; userId: string; channel?: RealtimeChannel };
 
@@ -161,7 +183,7 @@ async function main() {
   let stopping = false;
 
   console.log(`🚦 Fahrt läuft! Route ${km(routeLength)}, ${args.speed} km/h.`);
-  console.log(`   Tasten: [l] ${LAG_DRIVER.name} hält ${args.hold} s an der Ampel · [c] ${LAG_DRIVER.name} holt auf · [p] Pause · [q] Beenden`);
+  console.log(`   Tasten: [l] ${lagDriver.name} hält ${args.hold} s an der Ampel · [c] ${lagDriver.name} holt auf · [p] Pause · [q] Beenden`);
 
   const lagIndex = fleet.length - 1;
   const shutdown = async () => {
@@ -182,10 +204,10 @@ async function main() {
       const keyPressed = input.toLowerCase();
       if (keyPressed === 'l') {
         fleet[lagIndex] = { ...fleet[lagIndex], holdUntil: Date.now() + holdMs, catchUpUntil: 0 };
-        console.log(`🔴 ${LAG_DRIVER.name} steht an der Ampel (${args.hold} s) …`);
+        console.log(`🔴 ${lagDriver.name} steht an der Ampel (${args.hold} s) …`);
       } else if (keyPressed === 'c') {
         fleet[lagIndex] = { ...fleet[lagIndex], holdUntil: 0, catchUpUntil: Date.now() + 180_000 };
-        console.log(`🟢 ${LAG_DRIVER.name} holt auf …`);
+        console.log(`🟢 ${lagDriver.name} holt auf …`);
       } else if (keyPressed === 'p') {
         paused = !paused;
         console.log(paused ? '⏸ Pause' : '▶ Weiter');
