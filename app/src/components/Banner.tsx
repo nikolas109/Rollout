@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { DebugTag } from '@/lib/debug';
 import type { Banner as BannerData } from '@/hooks/useConvoy';
 
 const TONE: Record<BannerData['tone'], { bg: string; fg: string }> = {
@@ -18,6 +19,7 @@ export function Banner({ banner, onClose }: { banner: BannerData | null; onClose
       {onClose ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Hinweis schließen" onPress={onClose} style={styles.close}>
           <Text style={[styles.closeText, { color: tone.fg }]}>✕</Text>
+          <DebugTag label="Hinweis schließen" />
         </Pressable>
       ) : null}
     </View>

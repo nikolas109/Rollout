@@ -5,6 +5,7 @@ import { formatDistance, formatDuration } from '@/domain/format';
 import { fromLngLat, regionForPoints, type LatLng } from '@/domain/geo';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import type { RouteResult, Waypoint, WaypointType } from '@/lib/types';
+import { DebugTag } from '@/lib/debug';
 import { calculateRoute, type PlaceSuggestion } from '@/services/routingService';
 import { Button } from './Button';
 import { PlaceSearch } from './PlaceSearch';
@@ -150,6 +151,7 @@ export function RouteEditor({
             <Text style={[styles.modeText, mode === m.type && styles.modeTextActive]}>
               {m.icon} {m.label}
             </Text>
+            <DebugTag label={`Modus ${m.label}`} />
           </Pressable>
         ))}
       </View>
@@ -206,6 +208,7 @@ export function RouteEditor({
           />
           <Pressable accessibilityRole="button" accessibilityLabel={`${p.label} entfernen`} onPress={() => removePoint(index)} style={styles.removeButton}>
             <Text style={styles.removeText}>✕</Text>
+            <DebugTag label={`${p.label} entfernen`} />
           </Pressable>
         </View>
       ))}

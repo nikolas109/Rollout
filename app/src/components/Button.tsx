@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { DebugTag } from '@/lib/debug';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'accent' | 'ghost';
@@ -68,6 +69,7 @@ export function Button({
           </Text>
         </View>
       )}
+      <DebugTag label={title} />
     </Pressable>
   );
 }

@@ -1,9 +1,9 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, BackHandler, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionMenu, type MenuAction } from '@/components/ActionMenu';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
@@ -24,12 +24,14 @@ import { can } from '@/domain/permissions';
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
+import { STATUS_LABEL } from '@/lib/labels';
 import { DARK_MAP_STYLE } from '@/lib/mapStyle';
-import { goToLobby, goToOverview } from '@/lib/navigation';
+import { goToOverview, useGoToLobby } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import type { RouteResult } from '@/lib/types';
+import { DebugMode, DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 import { calculateRoute, openInMapsApp } from '@/services/routingService';
 
@@ -37,13 +39,34 @@ let safetyNoticeShown = false;
 
 const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
-function RoundButton({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
+type RoundButtonProps = { icon: string; label: string; onPress: () => void; active?: boolean };
+
+function RoundButton({ icon, label, onPress, active = false }: RoundButtonProps) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, pressed && { opacity: 0.7 }]}>
-      <Text style={styles.roundIcon}>{icon}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: active }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, active && styles.roundActive, pressed && { opacity: 0.7 }]}
+    >
+      <Text style={[styles.roundIcon, active && styles.roundIconActive]}>{icon}</Text>
+      <DebugTag label={label} />
     </Pressable>
   );
 }
+
+const ROUND_SIZE = MIN_TOUCH + 4;
+const TOOLS_ANIMATION_MS = 220;
+
+/** Button des ausklappbaren Menüs: gleitet beim Öffnen unter dem ☰-Button hervor nach unten */
+function SlideIn({ progress, index, children }: { progress: Animated.Value; index: number; children: ReactNode }) {
+  const distance = (index + 1) * (ROUND_SIZE + spacing.sm);
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [-distance, 0] });
+  return <Animated.View style={{ opacity: progress, transform: [{ translateY }] }}>{children}</Animated.View>;
+}
+
+const DEMO_MODE_LABEL = { follow: 'Folgen', hold: 'Angehalten (Ampel)', catchUp: 'Aufholen' } as const;
 
 /** Live-Karte / Fahrmodus (FA-04, FA-05, FA-11, FA-12; Wireframe 8.3) */
 export default function LiveMap() {
@@ -64,6 +87,7 @@ export default function LiveMap() {
     dismissBanner,
     showBanner,
   } = useConvoy();
+  const goToLobby = useGoToLobby();
   // FA-11: Hinweis an das betroffene Mitglied und an den Ersteller
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
     if (userId && detachedIds.includes(userId)) {
@@ -81,6 +105,25 @@ export default function LiveMap() {
   const [showSafety, setShowSafety] = useState(!safetyNoticeShown);
   const [hideLocationHint, setHideLocationHint] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const canEditRoute = can(myRole, 'editRoute');
+  // Bleibt während der Schließen-Animation gerendert
+  const [toolsVisible, setToolsVisible] = useState(false);
+  const [toolsProgress] = useState(() => new Animated.Value(0));
+  const toggleTools = useCallback(() => {
+    const open = !toolsOpen;
+    setToolsOpen(open);
+    if (open) setToolsVisible(true);
+    Animated.timing(toolsProgress, {
+      toValue: open ? 1 : 0,
+      duration: TOOLS_ANIMATION_MS,
+      easing: open ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished && !open) setToolsVisible(false);
+    });
+  }, [toolsOpen, toolsProgress]);
+  const insets = useSafeAreaInsets();
   const lastCalc = useRef<LastCalculation | null>(null);
   const calculating = useRef(false);
 
@@ -100,19 +143,19 @@ export default function LiveMap() {
 
   // Fahrt wurde beendet → zurück in die Lobby (Zusammenfassung)
   useEffect(() => {
-    if (convoy && convoy.status !== 'active') goToLobby(convoyId);
-  }, [convoy, convoyId]);
+    if (convoy && convoy.status !== 'active') goToLobby();
+  }, [convoy, goToLobby]);
 
   // Android-Zurück-Taste führt in die Lobby, statt nichts zu tun oder die App zu schließen (Issue #7).
   // Die Fahrt läuft dort weiter.
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        goToLobby(convoyId);
+        goToLobby();
         return true;
       });
       return () => subscription.remove();
-    }, [convoyId]),
+    }, [goToLobby]),
   );
 
   const initialRegion = useMemo(
@@ -256,7 +299,6 @@ export default function LiveMap() {
     demo.mode
       ? { label: '🧪 Demo-Modus beenden', hint: 'Zurück zum echten GPS-Standort.', onPress: demo.stop }
       : { label: '🧪 Demo-Modus starten', hint: 'Simulierte eigene Fahrt für Präsentationen.', onPress: startDemo },
-    { label: '‹ Zur Lobby', hint: 'Die Fahrt läuft weiter, dein Standort wird weiter geteilt.', onPress: () => goToLobby(convoyId) },
     {
       label: '🏠 Zur Übersicht',
       hint: 'Die Fahrt läuft weiter. Deinen Standort teilst du erst wieder, wenn du die Kolonne öffnest.',
@@ -338,7 +380,8 @@ export default function LiveMap() {
         })}
       </MapView>
 
-      <SafeAreaView style={styles.top} edges={['top', 'left', 'right']} pointerEvents="box-none">
+      {/* Normale View mit Safe-Area-Abstand: In SafeAreaView lagen die Tippflächen auf iOS neben den sichtbaren Buttons */}
+      <View style={[styles.top, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
         <View style={styles.topRow} pointerEvents="box-none">
           <View style={styles.topLeft} pointerEvents="box-none">
             <Banner banner={banner} onClose={dismissBanner} />
@@ -367,19 +410,43 @@ export default function LiveMap() {
               />
             ) : null}
           </View>
-          <View style={styles.roundColumn}>
-            <RoundButton icon="‹" label="Zur Lobby" onPress={() => goToLobby(convoyId)} />
-            <RoundButton icon="👥" label="Teilnehmende anzeigen" onPress={() => router.push(`/convoy/${convoyId}/members`)} />
-            {can(myRole, 'editRoute') ? <RoundButton icon="✏️" label="Route bearbeiten" onPress={() => router.push(`/convoy/${convoyId}/route`)} /> : null}
-            <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={recenter} />
-            <RoundButton icon="⋯" label="Weitere Aktionen" onPress={() => setMenuOpen(true)} />
+          <View style={styles.toolsColumn}>
+            <View style={styles.toolsToggle}>
+              <RoundButton icon="☰" label={toolsOpen ? 'Menü einklappen' : 'Menü ausklappen'} active={toolsOpen} onPress={toggleTools} />
+            </View>
+            {toolsVisible ? (
+              <View pointerEvents={toolsOpen ? 'box-none' : 'none'} style={styles.roundColumn}>
+                <SlideIn progress={toolsProgress} index={0}>
+                  <RoundButton icon="‹" label="Zur Lobby" onPress={goToLobby} />
+                </SlideIn>
+                <SlideIn progress={toolsProgress} index={1}>
+                  <RoundButton icon="👥" label="Teilnehmende anzeigen" onPress={() => router.push(`/convoy/${convoyId}/members`)} />
+                </SlideIn>
+                {canEditRoute ? (
+                  <SlideIn progress={toolsProgress} index={2}>
+                    <RoundButton icon="✏️" label="Route bearbeiten" onPress={() => router.push(`/convoy/${convoyId}/route`)} />
+                  </SlideIn>
+                ) : null}
+                <SlideIn progress={toolsProgress} index={canEditRoute ? 3 : 2}>
+                  <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={recenter} />
+                </SlideIn>
+                <SlideIn progress={toolsProgress} index={canEditRoute ? 4 : 3}>
+                  <RoundButton icon="⋯" label="Weitere Aktionen" onPress={() => setMenuOpen(true)} />
+                </SlideIn>
+              </View>
+            ) : null}
           </View>
         </View>
-      </SafeAreaView>
+      </View>
 
       <ActionMenu visible={menuOpen} title="Fahrt" actions={menuActions} onClose={() => setMenuOpen(false)} />
+      <DebugMode text={convoy.status !== 'active' ? STATUS_LABEL[convoy.status] : null} />
+      <DebugMode text={demo.mode ? `Demo-Modus: ${DEMO_MODE_LABEL[demo.mode]}` : null} />
+      <DebugMode text={paused ? 'Freigabe pausiert' : null} />
+      <DebugMode text={navTargetId ? `Navigation zu ${nameOf(navTargetId)}` : null} />
+      <DebugMode text={selectedId ? `Auswahl: ${nameOf(selectedId)}` : null} />
 
-      <SafeAreaView style={styles.bottom} edges={['bottom', 'left', 'right']} pointerEvents="box-none">
+      <View style={[styles.bottom, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
         <DemoPanel demo={demo} />
         {navTargetId ? (
           <View style={styles.panel}>
@@ -430,6 +497,7 @@ export default function LiveMap() {
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Auswahl schließen" onPress={() => setSelectedId(null)} style={styles.close}>
                 <Text style={styles.closeText}>✕</Text>
+                <DebugTag label="Auswahl schließen" />
               </Pressable>
             </View>
             <Button
@@ -470,7 +538,7 @@ export default function LiveMap() {
             <QuickStatusBar convoyId={convoyId} active={myQuickStatus} />
           </View>
         )}
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
@@ -481,11 +549,15 @@ const styles = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0 },
   topRow: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
   topLeft: { flex: 1, gap: spacing.sm },
+  // Etwas tiefer: Ganz oben rechts kamen Taps auf dem iPhone nicht an (Ursache unklar, eine Button-Höhe tiefer geht es)
+  toolsColumn: { gap: spacing.sm, marginTop: ROUND_SIZE + spacing.sm },
+  // Über den Buttons, damit sie beim Aus- und Einklappen darunter hervor- bzw. verschwinden
+  toolsToggle: { zIndex: 1 },
   roundColumn: { gap: spacing.sm },
   round: {
-    width: MIN_TOUCH + 4,
-    height: MIN_TOUCH + 4,
-    borderRadius: (MIN_TOUCH + 4) / 2,
+    width: ROUND_SIZE,
+    height: ROUND_SIZE,
+    borderRadius: ROUND_SIZE / 2,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -493,6 +565,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   roundIcon: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  // Geöffnetes Menü: ☰ dick
+  roundActive: { borderWidth: 3, borderColor: colors.text },
+  roundIconActive: { fontSize: 26, fontWeight: '900' },
   bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   panel: {
     margin: spacing.md,

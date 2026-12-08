@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { QUICK_STATUS, type QuickStatus } from '@/domain/quickStatus';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 
 const ORDER: QuickStatus[] = ['fuel', 'break', 'breakdown'];
@@ -39,6 +40,7 @@ export function QuickStatusBar({ convoyId, active }: { convoyId: string; active:
             <Text style={styles.text}>
               {QUICK_STATUS[status].icon} {QUICK_STATUS[status].label}
             </Text>
+            <DebugTag label={`Status ${QUICK_STATUS[status].label}`} />
           </Pressable>
         );
       })}

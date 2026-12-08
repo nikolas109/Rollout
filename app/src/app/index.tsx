@@ -2,6 +2,7 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActionMenu } from '@/components/ActionMenu';
 import { Button } from '@/components/Button';
 import { RoleBadge } from '@/components/RoleBadge';
 import { Card, ErrorText, Heading, Muted } from '@/components/ui';
@@ -10,6 +11,7 @@ import { STATUS_LABEL } from '@/lib/labels';
 import { useSession } from '@/lib/session';
 import { errorMessage, isSupabaseConfigured } from '@/lib/supabase';
 import { colors, spacing } from '@/lib/theme';
+import { DebugTag, useDebug } from '@/lib/debug';
 import { fetchMyConvoys, type MyConvoy } from '@/services/convoyService';
 
 function ConfigMissing() {
@@ -31,6 +33,8 @@ export default function Home() {
   const [convoys, setConvoys] = useState<MyConvoy[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const debug = useDebug();
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -54,6 +58,20 @@ export default function Home() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
+      <ActionMenu
+        visible={menuOpen}
+        title="Optionen"
+        onClose={() => setMenuOpen(false)}
+        actions={[
+          debug.enabled
+            ? { label: '🐞 Debug-Modus ausschalten', onPress: () => debug.setEnabled(false) }
+            : {
+                label: '🐞 Debug-Modus einschalten',
+                hint: 'Zeigt oben rechts Seite und Modus und nummeriert alle Buttons.',
+                onPress: () => debug.setEnabled(true),
+              },
+        ]}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -68,13 +86,25 @@ export default function Home() {
           />
         }
       >
-        <Pressable accessibilityRole="button" accessibilityLabel="Profil bearbeiten" onPress={() => router.push('/profile')} style={styles.profile}>
-          <View style={[styles.colorDot, { backgroundColor: profile.vehicle_color }]} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.profileName}>Hallo {profile.display_name}!</Text>
-            <Muted>{profile.vehicle_model || 'Fahrzeug noch nicht angegeben'} · Profil bearbeiten ›</Muted>
-          </View>
-        </Pressable>
+        <View style={styles.topRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Profil bearbeiten" onPress={() => router.push('/profile')} style={styles.profile}>
+            <View style={[styles.colorDot, { backgroundColor: profile.vehicle_color }]} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.profileName}>Hallo {profile.display_name}!</Text>
+              <Muted>{profile.vehicle_model || 'Fahrzeug noch nicht angegeben'} · Profil bearbeiten ›</Muted>
+            </View>
+            <DebugTag label="Profil bearbeiten" />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Weitere Optionen"
+            onPress={() => setMenuOpen(true)}
+            style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.7 }]}
+          >
+            <Text style={styles.menuIcon}>⋯</Text>
+            <DebugTag label="⋯ Weitere Optionen" />
+          </Pressable>
+        </View>
 
         <View style={styles.actions}>
           <Button title="Kolonne erstellen" icon="＋" size="large" onPress={() => router.push('/convoy/new')} style={styles.action} />
@@ -103,6 +133,7 @@ export default function Home() {
             </View>
             <RoleBadge role={role} />
             {convoy.route_distance_m ? <Muted>Hauptroute {formatDistance(convoy.route_distance_m)}</Muted> : null}
+            <DebugTag label={`Kolonne „${convoy.name}“`} />
           </Pressable>
         ))}
       </ScrollView>
@@ -113,8 +144,11 @@ export default function Home() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   loading: { flex: 1, backgroundColor: colors.background },
+  topRow: { flexDirection: 'row', gap: spacing.sm },
+  menuButton: { width: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 16 },
+  menuIcon: { color: colors.text, fontSize: 26, fontWeight: '800' },
   content: { padding: spacing.lg, gap: spacing.md },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, padding: spacing.lg, borderRadius: 16 },
+  profile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, padding: spacing.lg, borderRadius: 16 },
   colorDot: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: colors.border },
   profileName: { color: colors.text, fontSize: 18, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: spacing.md },

@@ -1,5 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DebugTag } from '@/lib/debug';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 
 export type MenuAction = { label: string; onPress: () => void; destructive?: boolean; hint?: string };
@@ -37,10 +38,12 @@ export function ActionMenu({
           >
             <Text style={[styles.itemText, action.destructive && styles.destructive]}>{action.label}</Text>
             {action.hint ? <Text style={styles.hint}>{action.hint}</Text> : null}
+            <DebugTag label={action.label} />
           </Pressable>
         ))}
         <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [styles.item, styles.cancel, pressed && { opacity: 0.7 }]}>
           <Text style={styles.itemText}>Abbrechen</Text>
+          <DebugTag label="Abbrechen" />
         </Pressable>
       </SafeAreaView>
     </Modal>

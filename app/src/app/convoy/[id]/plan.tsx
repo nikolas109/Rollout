@@ -3,7 +3,7 @@ import { TripWizard } from '@/components/TripWizard';
 import { Screen } from '@/components/ui';
 import { can } from '@/domain/permissions';
 import { useConvoy } from '@/hooks/useConvoy';
-import { goToLobby } from '@/lib/navigation';
+import { useGoToLobby } from '@/lib/navigation';
 import { convoyApi } from '@/services/convoyService';
 
 /**
@@ -12,6 +12,7 @@ import { convoyApi } from '@/services/convoyService';
  */
 export default function PlanTrip() {
   const { bundle, myRole, convoyId } = useConvoy();
+  const goToLobby = useGoToLobby();
   if (!bundle) return null;
   if (!can(myRole, 'planTrip')) return <Redirect href={`/convoy/${convoyId}`} />;
   // Nach dem Planen wechselt der Status; die Navigation übernimmt onFinish (kein zweiter Redirect)
@@ -27,7 +28,7 @@ export default function PlanTrip() {
           await convoyApi.planTrip(convoyId, waypoints, route);
           return convoyId;
         }}
-        onFinish={goToLobby}
+        onFinish={() => goToLobby()}
       />
     </Screen>
   );

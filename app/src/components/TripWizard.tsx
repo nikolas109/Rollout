@@ -19,6 +19,7 @@ import {
 } from '@/domain/tripWizard';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
 import type { RouteResult, Waypoint, WaypointType } from '@/lib/types';
+import { DebugMode, DebugTag } from '@/lib/debug';
 import { fetchInviteCode } from '@/services/convoyService';
 import { getCurrentPosition } from '@/services/locationService';
 import { calculateRoute, type PlaceSuggestion } from '@/services/routingService';
@@ -104,6 +105,7 @@ function PointRow({ point, onRename, onRemove }: { point: Waypoint; onRename: (l
       />
       <Pressable accessibilityRole="button" accessibilityLabel={`${point.label} entfernen`} onPress={onRemove} style={styles.removeButton}>
         <Text style={styles.removeText}>✕</Text>
+        <DebugTag label={`${point.label} entfernen`} />
       </Pressable>
     </View>
   );
@@ -344,6 +346,7 @@ export function TripWizard({
         </View>
       </View>
       <Heading>{STEP_TITLE[step]}</Heading>
+      <DebugMode text={`Assistent ${progressLabel(mode, step)}: ${step}`} />
 
       {renderStep()}
 

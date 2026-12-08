@@ -19,12 +19,14 @@ import { goToOverview } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { DebugMode, DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 
 function BackHome() {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Zur Übersicht" onPress={goToOverview} style={styles.headerButton}>
       <Text style={styles.headerButtonText}>‹ Übersicht</Text>
+      <DebugTag label="‹ Übersicht" />
     </Pressable>
   );
 }
@@ -80,6 +82,7 @@ export default function Lobby() {
   return (
     <Screen>
       <Stack.Screen options={{ title: convoy.name, headerLeft: () => <BackHome /> }} />
+      <DebugMode text={STATUS_LABEL[convoy.status]} />
       <Banner banner={banner} onClose={dismissBanner} />
 
       <Card>
@@ -89,6 +92,7 @@ export default function Lobby() {
             <Pressable accessibilityRole="button" accessibilityLabel="Was darf meine Rolle?" onPress={() => setShowRoleInfo((v) => !v)} style={styles.roleInfo}>
               <RoleBadge role={myRole} />
               <Text style={styles.info}>ⓘ</Text>
+              <DebugTag label="Was darf meine Rolle?" />
             </Pressable>
           ) : null}
         </View>

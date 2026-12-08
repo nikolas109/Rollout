@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { LatLng } from '@/domain/geo';
 import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { DebugTag } from '@/lib/debug';
 import { searchPlaces, type PlaceSuggestion } from '@/services/routingService';
 
 export const SEARCH_DEBOUNCE_MS = 350;
@@ -95,6 +96,7 @@ export function PlaceSearch({
         >
           <Text style={styles.resultName}>{place.name}</Text>
           {place.label !== place.name ? <Text style={styles.resultLabel}>{place.label}</Text> : null}
+          <DebugTag label={`Vorschlag ${place.label}`} />
         </Pressable>
       ))}
       {message ? <Text style={styles.message}>{message}</Text> : null}

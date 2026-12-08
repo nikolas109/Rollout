@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { colors, MIN_TOUCH, VEHICLE_COLORS } from '@/lib/theme';
+import { DebugTag } from '@/lib/debug';
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
   return (
@@ -14,7 +15,9 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (col
             accessibilityLabel={`Farbe ${color}`}
             onPress={() => onChange(color)}
             style={[styles.swatch, { backgroundColor: color }, selected && styles.selected]}
-          />
+          >
+            <DebugTag label={`Farbe ${color}`} />
+          </Pressable>
         );
       })}
     </View>
