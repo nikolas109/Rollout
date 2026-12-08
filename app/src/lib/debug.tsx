@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useStyles, type StyleTokens } from '@/lib/themeContext';
 
 const STORAGE_KEY = 'convoyconnect.debug';
 const MEASURE_EVERY_MS = 800;
@@ -198,6 +199,7 @@ export function DebugTag({ label }: { label: string }) {
 }
 
 function DebugTagInner({ label }: { label: string }) {
+  const styles = useStyles(createStyles);
   const { numbers, register, unregister } = useDebug();
   const focused = useIsFocused();
   const id = useId();
@@ -219,6 +221,7 @@ function DebugTagInner({ label }: { label: string }) {
 }
 
 function DebugOverlay({ page, mode }: { page: string; mode: string }) {
+  const styles = useStyles(createStyles);
   const insets = useSafeAreaInsets();
   // Normale Ebene statt FullWindowOverlay: Das eigene iOS-Fenster fing Taps auf darunterliegende Buttons ab
   return (
@@ -229,38 +232,40 @@ function DebugOverlay({ page, mode }: { page: string; mode: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  tag: {
-    position: 'absolute',
-    top: 2,
-    left: 2,
-    // Feste Größe, damit das Badge schon vor der ersten Nummer messbar ist
-    minWidth: 18,
-    height: 15,
-    zIndex: 10,
-  },
-  tagText: {
-    backgroundColor: '#FACC15',
-    color: '#000000',
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 4,
-    borderRadius: 6,
-    overflow: 'hidden',
-    textAlign: 'center',
-  },
-  overlay: {
-    position: 'absolute',
-    right: 6,
-    maxWidth: '60%',
-    alignItems: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    zIndex: 1000,
-    elevation: 1000,
-  },
-  overlayPage: { color: '#FACC15', fontSize: 12, fontWeight: '800' },
-  overlayMode: { color: '#F8FAFC', fontSize: 11, fontWeight: '600' },
-});
+// Farben des Overlays bleiben fest (Gelb); nur die Schrift kommt aus dem Theme (Systemschrift bei Ladefehler)
+const createStyles = ({ fonts }: StyleTokens) =>
+  StyleSheet.create({
+    tag: {
+      position: 'absolute',
+      top: 2,
+      left: 2,
+      // Feste Größe, damit das Badge schon vor der ersten Nummer messbar ist
+      minWidth: 18,
+      height: 15,
+      zIndex: 10,
+    },
+    tagText: {
+      backgroundColor: '#FACC15',
+      color: '#000000',
+      fontSize: 11,
+      fontFamily: fonts.extrabold,
+      paddingHorizontal: 4,
+      borderRadius: 6,
+      overflow: 'hidden',
+      textAlign: 'center',
+    },
+    overlay: {
+      position: 'absolute',
+      right: 6,
+      maxWidth: '60%',
+      alignItems: 'flex-end',
+      backgroundColor: 'rgba(0,0,0,0.75)',
+      borderRadius: 8,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      zIndex: 1000,
+      elevation: 1000,
+    },
+    overlayPage: { color: '#FACC15', fontSize: 12, fontFamily: fonts.extrabold },
+    overlayMode: { color: '#F8FAFC', fontSize: 11, fontFamily: fonts.semibold },
+  });

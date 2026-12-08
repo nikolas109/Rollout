@@ -2,24 +2,18 @@ import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { ExitWatcher } from '@/components/ExitWatcher';
 import { ConvoyProvider } from '@/hooks/useConvoy';
 import { useSession } from '@/lib/session';
-import { colors } from '@/lib/theme';
+import { useStackScreenOptions } from '@/lib/themeContext';
 
 export default function ConvoyLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId, profile } = useSession();
+  const screenOptions = useStackScreenOptions();
   if (!userId || !profile) return <Redirect href="/welcome" />;
 
   return (
     <ConvoyProvider convoyId={id} userId={userId}>
       <ExitWatcher userId={userId} />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerTitleStyle: { fontWeight: '700' },
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
+      <Stack screenOptions={screenOptions}>
         <Stack.Screen name="index" options={{ title: 'Kolonne' }} />
         <Stack.Screen name="map" options={{ headerShown: false }} />
         <Stack.Screen name="members" options={{ title: 'Teilnehmende', presentation: 'modal' }} />

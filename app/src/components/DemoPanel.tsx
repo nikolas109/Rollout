@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { DemoControls } from '@/hooks/useConvoy';
 import { spacing } from '@/lib/theme';
+import { useStyles, type StyleTokens } from '@/lib/themeContext';
 import { Button } from './Button';
 
 const MODE_TEXT = {
@@ -11,6 +12,7 @@ const MODE_TEXT = {
 
 /** Steuerung des Demo-Modus – deutlich als Demo gekennzeichnet, jederzeit beendbar. */
 export function DemoPanel({ demo }: { demo: DemoControls }) {
+  const styles = useStyles(createStyles);
   if (!demo.mode) return null;
   return (
     <View style={styles.panel} accessibilityLabel="Demo-Modus aktiv">
@@ -38,27 +40,28 @@ export function DemoPanel({ demo }: { demo: DemoControls }) {
   );
 }
 
-const styles = StyleSheet.create({
-  panel: {
-    marginHorizontal: spacing.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-    backgroundColor: '#3B0764',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#A855F7',
-  },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  badge: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-    backgroundColor: '#7E22CE',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  text: { flex: 1, color: '#F3E8FF', fontSize: 14, fontWeight: '600' },
-  row: { flexDirection: 'row', gap: spacing.sm },
-  flex: { flex: 1 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    panel: {
+      marginHorizontal: spacing.md,
+      padding: spacing.md,
+      gap: spacing.sm,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 2,
+      borderColor: colors.primary,
+    },
+    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    badge: {
+      color: colors.primaryText,
+      fontFamily: fonts.black,
+      backgroundColor: colors.primary,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 2,
+      borderRadius: 6,
+      overflow: 'hidden',
+    },
+    text: { flex: 1, color: colors.text, fontSize: 14, fontFamily: fonts.semibold },
+    row: { flexDirection: 'row', gap: spacing.sm },
+    flex: { flex: 1 },
+  });

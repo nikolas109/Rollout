@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { formatDistance, formatDuration } from '@/domain/format';
-import { fromLngLat, regionForPoints, type LatLng } from '@/domain/geo';
+import { DEFAULT_REGION, fromLngLat, regionCenter, regionForPoints, type LatLng } from '@/domain/geo';
 import {
   emptyDraft,
   firstInvalidStep,
@@ -17,7 +17,10 @@ import {
   type WizardMode,
   type WizardStep,
 } from '@/domain/tripWizard';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { useMapScheme } from '@/hooks/useMapScheme';
+import { mapSchemeProps } from '@/lib/mapStyle';
+import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
+import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import type { RouteResult, Waypoint, WaypointType } from '@/lib/types';
 import { DebugMode, DebugTag } from '@/lib/debug';
 import { fetchInviteCode } from '@/services/convoyService';
@@ -29,7 +32,6 @@ import { PlaceSearch } from './PlaceSearch';
 import { WAYPOINT_ICON } from './RouteEditor';
 import { ErrorText, Heading, Muted, TextField } from './ui';
 
-const DEFAULT_REGION = { latitude: 50.45, longitude: 6.95, latitudeDelta: 0.8, longitudeDelta: 0.8 };
 const TYPE_LABEL: Record<WaypointType, string> = { meetup: 'Treffpunkt', destination: 'Ziel', stop: 'Zwischenstopp' };
 const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
@@ -57,7 +59,9 @@ function useRoutePreview(points: Waypoint[]) {
 /** Kleine Karte: zeigt die gesetzten Punkte und ggf. die Route; Tippen setzt einen Punkt */
 function WizardMap({ points, route, onPress }: { points: Waypoint[]; route: RouteResult | null; onPress?: (p: LatLng) => void }) {
   const mapRef = useRef<MapView>(null);
+  const styles = useStyles(createStyles);
   const initialRegion = useMemo(() => regionForPoints(points) ?? DEFAULT_REGION, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const mapScheme = useMapScheme(regionCenter(initialRegion));
   const key = points.map((p) => `${p.lat},${p.lng}`).join('|');
   useEffect(() => {
     if (points.length === 1) {
@@ -75,16 +79,18 @@ function WizardMap({ points, route, onPress }: { points: Waypoint[]; route: Rout
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
-        userInterfaceStyle="dark"
+        {...mapSchemeProps(mapScheme)}
         toolbarEnabled={false}
         onPress={onPress ? (e) => onPress({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude }) : undefined}
       >
-        {line.length >= 2 ? <Polyline coordinates={line.map(toCoord)} strokeColor={colors.mainRoute} strokeWidth={5} /> : null}
-        {points.map((p, i) => (
-          <Marker key={`${p.type}-${i}`} coordinate={toCoord(p)} title={p.label}>
-            <Text style={styles.markerIcon}>{WAYPOINT_ICON[p.type]}</Text>
-          </Marker>
-        ))}
+        <MapThemeScope scheme={mapScheme}>
+          {line.length >= 2 ? <Polyline coordinates={line.map(toCoord)} strokeColor={palettes[mapScheme].mainRoute} strokeWidth={5} /> : null}
+          {points.map((p, i) => (
+            <Marker key={`${p.type}-${i}`} coordinate={toCoord(p)} title={p.label}>
+              <Text style={styles.markerIcon}>{WAYPOINT_ICON[p.type]}</Text>
+            </Marker>
+          ))}
+        </MapThemeScope>
       </MapView>
     </View>
   );
@@ -92,6 +98,8 @@ function WizardMap({ points, route, onPress }: { points: Waypoint[]; route: Rout
 
 /** Ein gesetzter Punkt mit änderbarer Bezeichnung */
 function PointRow({ point, onRename, onRemove }: { point: Waypoint; onRename: (label: string) => void; onRemove: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.pointRow}>
       <Text style={styles.pointIcon}>{WAYPOINT_ICON[point.type]}</Text>
@@ -131,6 +139,8 @@ export function TripWizard({
   onSubmit: (result: WizardResult) => Promise<string>;
   onFinish: (convoyId: string) => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   const steps = wizardSteps(mode);
   const [stepIndex, setStepIndex] = useState(0);
   const [draft, setDraft] = useState<WizardDraft>(() => emptyDraft(initial));
@@ -376,31 +386,33 @@ export function TripWizard({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: spacing.md },
-  progressText: { color: colors.textMuted, fontSize: 14, fontWeight: '600', marginBottom: spacing.xs },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: colors.surface, overflow: 'hidden' },
-  progressBar: { height: 6, backgroundColor: colors.primary },
-  mapWrapper: { height: 260, borderRadius: 16, overflow: 'hidden' },
-  map: { flex: 1 },
-  markerIcon: { fontSize: 28 },
-  summary: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  summaryPoint: { color: colors.text, fontSize: 16 },
-  title: { color: colors.text, fontSize: 22, fontWeight: '800' },
-  pointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  pointIcon: { fontSize: 22, width: 30, textAlign: 'center' },
-  pointInput: {
-    flex: 1,
-    minHeight: MIN_TOUCH,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    fontSize: 16,
-  },
-  removeButton: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
-  removeText: { color: colors.textMuted, fontSize: 20 },
-  buttonRow: { flexDirection: 'row', gap: spacing.sm },
-  flex: { flex: 1 },
-  flexWide: { flex: 2 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    container: { gap: spacing.md },
+    progressText: { color: colors.textMuted, fontSize: 14, fontFamily: fonts.semibold, marginBottom: spacing.xs },
+    progressTrack: { height: 6, borderRadius: 3, backgroundColor: colors.surface, overflow: 'hidden' },
+    progressBar: { height: 6, backgroundColor: colors.primary },
+    mapWrapper: { height: 260, borderRadius: 16, overflow: 'hidden' },
+    map: { flex: 1 },
+    markerIcon: { fontSize: 28 },
+    summary: { color: colors.text, fontSize: 15, fontFamily: fonts.semibold },
+    summaryPoint: { color: colors.text, fontSize: 16, fontFamily: fonts.regular },
+    title: { color: colors.text, fontSize: 22, fontFamily: fonts.extrabold },
+    pointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    pointIcon: { fontSize: 22, width: 30, textAlign: 'center' },
+    pointInput: {
+      flex: 1,
+      minHeight: MIN_TOUCH,
+      backgroundColor: colors.surface,
+      color: colors.text,
+      borderRadius: 12,
+      paddingHorizontal: spacing.md,
+      fontSize: 16,
+      fontFamily: fonts.regular,
+    },
+    removeButton: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+    removeText: { color: colors.textMuted, fontSize: 20 },
+    buttonRow: { flexDirection: 'row', gap: spacing.sm },
+    flex: { flex: 1 },
+    flexWide: { flex: 2 },
+  });

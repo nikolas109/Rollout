@@ -7,7 +7,8 @@ import { canManagePermissions, displayRole, PERMISSION_ICON, PERMISSION_LABEL, P
 import { useConvoy } from '@/hooks/useConvoy';
 import { DebugTag } from '@/lib/debug';
 import { errorMessage } from '@/lib/supabase';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { MIN_TOUCH, spacing } from '@/lib/theme';
+import { useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import { convoyApi } from '@/services/convoyService';
 
 const keyOf = (userId: string, permission: Permission) => `${userId}:${permission}`;
@@ -22,6 +23,8 @@ type Pending = { userId: string; permission: Permission; value: boolean };
  */
 export default function Permissions() {
   const { bundle, myContext, convoyId, permissionsOf, reload } = useConvoy();
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   // Optimistische Schalterstellungen, bis das Bundle sie bestätigt (oder die Anfrage scheitert)
   const [pending, setPending] = useState<Record<string, Pending>>({});
   // Schalter mit offener Anfrage. Der Ref sperrt sofort (auch bei zwei Taps vor dem nächsten Render),
@@ -142,10 +145,11 @@ export default function Permissions() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  name: { color: colors.text, fontSize: 18, fontWeight: '700', flex: 1 },
-  row: { minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  icon: { fontSize: 20, width: 28, textAlign: 'center' },
-  label: { color: colors.text, fontSize: 15, flex: 1 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+    name: { color: colors.text, fontSize: 18, fontFamily: fonts.bold, flex: 1 },
+    row: { minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    icon: { fontSize: 20, width: 28, textAlign: 'center' },
+    label: { color: colors.text, fontSize: 15, fontFamily: fonts.regular, flex: 1 },
+  });

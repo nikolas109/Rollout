@@ -7,7 +7,8 @@ import { haversineMeters } from '@/domain/geo';
 import { can, canManagePermissions, canRemoveMember, displayRole, type Permission, type PermissionContext, type Role } from '@/domain/permissions';
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
 import { errorMessage } from '@/lib/supabase';
-import { colors, spacing } from '@/lib/theme';
+import { spacing } from '@/lib/theme';
+import { useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import type { ConvoyBan, LivePosition, Member } from '@/lib/types';
 import { convoyApi } from '@/services/convoyService';
 import { ActionMenu, type MenuAction } from './ActionMenu';
@@ -45,6 +46,8 @@ export function MemberList({
   now?: number;
   showLiveStatus?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   const [busy, setBusy] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<Member | null>(null);
   const mine = positions?.[myId];
@@ -225,23 +228,24 @@ export function MemberList({
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: 14,
-  },
-  info: { flex: 1, gap: 4 },
-  name: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  muted: { color: colors.textMuted, fontSize: 13 },
-  detached: { color: colors.warning, fontSize: 13, fontWeight: '700' },
-  tag: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  quick: { color: colors.warning, fontSize: 14, fontWeight: '700' },
-  actions: { gap: spacing.xs },
-  bans: { gap: spacing.sm, marginTop: spacing.md },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    list: { gap: spacing.sm },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      borderRadius: 14,
+    },
+    info: { flex: 1, gap: 4 },
+    name: { color: colors.text, fontSize: 17, fontFamily: fonts.bold },
+    muted: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular },
+    detached: { color: colors.warning, fontSize: 13, fontFamily: fonts.bold },
+    tag: { color: colors.text, fontSize: 13, fontFamily: fonts.bold },
+    quick: { color: colors.warning, fontSize: 14, fontFamily: fonts.bold },
+    actions: { gap: spacing.xs },
+    bans: { gap: spacing.sm, marginTop: spacing.md },
+    sectionTitle: { color: colors.text, fontSize: 17, fontFamily: fonts.bold },
+  });

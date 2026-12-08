@@ -7,7 +7,8 @@ import { Muted, Screen, TextField } from '@/components/ui';
 import { isPlausibleInviteCode, normalizeInviteCode, parseInvitePayload } from '@/domain/invite';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
-import { colors, spacing } from '@/lib/theme';
+import { spacing } from '@/lib/theme';
+import { useStyles, type StyleTokens } from '@/lib/themeContext';
 import { convoyApi } from '@/services/convoyService';
 
 /** Beitreten per Code oder QR-Code (FA-03, US-MI-01); auch per Link convoyconnect://join?code=… */
@@ -20,6 +21,7 @@ export default function JoinScreen() {
   const [scanning, setScanning] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const scannedRef = useRef(false);
+  const styles = useStyles(createStyles);
 
   const join = useCallback(async (raw: string) => {
     const normalized = normalizeInviteCode(raw);
@@ -106,19 +108,20 @@ export default function JoinScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  codeInput: {
-    fontSize: 28,
-    letterSpacing: 6,
-    fontWeight: '800',
-    textAlign: 'center',
-    minHeight: 64,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    borderRadius: 12,
-  },
-  scanner: { flex: 1, backgroundColor: '#000' },
-  scanOverlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center', padding: spacing.xl },
-  scanText: { color: '#FFF', fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: spacing.xl },
-  frame: { width: 240, height: 240, borderWidth: 4, borderColor: '#FFF', borderRadius: 24 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    codeInput: {
+      fontSize: 28,
+      letterSpacing: 6,
+      fontFamily: fonts.extrabold,
+      textAlign: 'center',
+      minHeight: 64,
+      backgroundColor: colors.surface,
+      color: colors.text,
+      borderRadius: 12,
+    },
+    scanner: { flex: 1, backgroundColor: '#000' },
+    scanOverlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center', padding: spacing.xl },
+    scanText: { color: '#FFF', fontSize: 18, fontFamily: fonts.bold, textAlign: 'center', marginTop: spacing.xl },
+    frame: { width: 240, height: 240, borderWidth: 4, borderColor: '#FFF', borderRadius: 24 },
+  });

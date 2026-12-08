@@ -11,7 +11,7 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { Card, ErrorText, Heading, Muted, Screen } from '@/components/ui';
 import { formatDate, formatDistance, formatDuration } from '@/domain/format';
-import { regionForPoints } from '@/domain/geo';
+import { mapLocation, regionForPoints } from '@/domain/geo';
 import {
   can,
   canManagePermissions,
@@ -26,16 +26,20 @@ import {
 } from '@/domain/permissions';
 import { useRouteLine } from '@/hooks/useConvoyAnalysis';
 import { useConvoy } from '@/hooks/useConvoy';
+import { useMapScheme } from '@/hooks/useMapScheme';
 import { STATUS_LABEL } from '@/lib/labels';
 import { goToOverview } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { mapSchemeProps } from '@/lib/mapStyle';
+import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
+import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import { confirmEndTrip, confirmStartTrip } from '@/lib/tripConfirm';
 import { DebugMode, DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 
 function BackHome() {
+  const styles = useStyles(createStyles);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Zur Übersicht" onPress={goToOverview} style={styles.headerButton}>
       <Text style={styles.headerButtonText}>‹ Übersicht</Text>
@@ -46,6 +50,7 @@ function BackHome() {
 
 /** Kopfzeilen-Button mit Icon und kurzem Text; Tippfläche mindestens MIN_TOUCH */
 function HeaderAction({ icon, caption, label, onPress }: { icon: string; caption: string; label: string; onPress: () => void }) {
+  const styles = useStyles(createStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -70,6 +75,7 @@ function LobbyHeaderActions({
   context: PermissionContext;
   onOpenMenu: () => void;
 }) {
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.headerActions}>
       {canManagePermissions(context) ? (
@@ -98,6 +104,9 @@ export default function Lobby() {
   const { userId } = useSession();
   const { bundle, loading, error, myRole, myContext, convoyId, banner, dismissBanner, expectExit, connection } = useConvoy();
   const routeLine = useRouteLine();
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
+  const mapScheme = useMapScheme(mapLocation(null, [...(bundle?.waypoints ?? []), ...routeLine]));
   const [busy, setBusy] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const previousStatus = useRef<string | null>(null);
@@ -226,15 +235,28 @@ export default function Lobby() {
 
       {region ? (
         <View style={styles.mapWrapper}>
-          <MapView style={styles.map} initialRegion={region} userInterfaceStyle="dark" scrollEnabled={false} zoomEnabled={false} toolbarEnabled={false}>
-            {routeLine.length >= 2 ? (
-              <Polyline coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))} strokeColor={colors.mainRoute} strokeWidth={4} />
-            ) : null}
-            {waypoints.map((w, i) => (
-              <Marker key={`${w.type}-${i}`} coordinate={{ latitude: w.lat, longitude: w.lng }} title={w.label}>
-                <Text style={styles.markerIcon}>{WAYPOINT_ICON[w.type]}</Text>
-              </Marker>
-            ))}
+          <MapView
+            style={styles.map}
+            initialRegion={region}
+            {...mapSchemeProps(mapScheme)}
+            scrollEnabled={false}
+            zoomEnabled={false}
+            toolbarEnabled={false}
+          >
+            <MapThemeScope scheme={mapScheme}>
+              {routeLine.length >= 2 ? (
+                <Polyline
+                  coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))}
+                  strokeColor={palettes[mapScheme].mainRoute}
+                  strokeWidth={4}
+                />
+              ) : null}
+              {waypoints.map((w, i) => (
+                <Marker key={`${w.type}-${i}`} coordinate={{ latitude: w.lat, longitude: w.lng }} title={w.label}>
+                  <Text style={styles.markerIcon}>{WAYPOINT_ICON[w.type]}</Text>
+                </Marker>
+              ))}
+            </MapThemeScope>
           </MapView>
         </View>
       ) : null}
@@ -327,19 +349,20 @@ export default function Lobby() {
   );
 }
 
-const styles = StyleSheet.create({
-  loading: { flex: 1, backgroundColor: colors.background },
-  headerButton: { minHeight: MIN_TOUCH, justifyContent: 'center', paddingRight: spacing.md },
-  headerButtonText: { color: colors.text, fontSize: 17 },
-  headerActions: { flexDirection: 'row', alignItems: 'center' },
-  headerAction: { minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
-  headerActionIcon: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  headerActionCaption: { color: colors.textMuted, fontSize: 10, fontWeight: '600' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  status: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  mapWrapper: { height: 180, borderRadius: 16, overflow: 'hidden' },
-  map: { flex: 1 },
-  markerIcon: { fontSize: 24 },
-  waypoint: { color: colors.text, fontSize: 15 },
-  trip: { color: colors.text, fontSize: 15 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    loading: { flex: 1, backgroundColor: colors.background },
+    headerButton: { minHeight: MIN_TOUCH, justifyContent: 'center', paddingRight: spacing.md },
+    headerButtonText: { color: colors.text, fontSize: 17, fontFamily: fonts.regular },
+    headerActions: { flexDirection: 'row', alignItems: 'center' },
+    headerAction: { minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+    headerActionIcon: { color: colors.text, fontSize: 20, fontFamily: fonts.extrabold },
+    headerActionCaption: { color: colors.textMuted, fontSize: 10, fontFamily: fonts.semibold },
+    row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    status: { color: colors.text, fontSize: 17, fontFamily: fonts.bold },
+    mapWrapper: { height: 180, borderRadius: 16, overflow: 'hidden' },
+    map: { flex: 1 },
+    markerIcon: { fontSize: 24 },
+    waypoint: { color: colors.text, fontSize: 15, fontFamily: fonts.regular },
+    trip: { color: colors.text, fontSize: 15, fontFamily: fonts.regular },
+  });

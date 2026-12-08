@@ -1,7 +1,8 @@
 import * as Linking from 'expo-linking';
 import { Share, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { colors, spacing } from '@/lib/theme';
+import { spacing } from '@/lib/theme';
+import { useStyles, type StyleTokens } from '@/lib/themeContext';
 import { Button } from './Button';
 import { Card, Heading, Muted } from './ui';
 
@@ -15,6 +16,7 @@ export function inviteUrl(code: string): string {
 
 /** QR-Code, Code und "Teilen" – nur für den Ersteller und Personen mit dem Recht "invite" */
 export function InviteCard({ code, convoyName }: { code: string; convoyName: string }) {
+  const styles = useStyles(createStyles);
   const share = () =>
     Share.share({ message: `Komm mit zur Ausfahrt „${convoyName}“ in ConvoyConnect! Code: ${code}\n${inviteUrl(code)}` });
 
@@ -37,9 +39,10 @@ export function InviteCard({ code, convoyName }: { code: string; convoyName: str
   );
 }
 
-const styles = StyleSheet.create({
-  invite: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
-  qr: { padding: spacing.sm, backgroundColor: '#FFFFFF', borderRadius: 12 },
-  codeBox: { flex: 1, gap: spacing.sm },
-  code: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: 4 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    invite: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
+    qr: { padding: spacing.sm, backgroundColor: '#FFFFFF', borderRadius: 12 },
+    codeBox: { flex: 1, gap: spacing.sm },
+    code: { color: colors.text, fontSize: 30, fontFamily: fonts.extrabold, letterSpacing: 4 },
+  });

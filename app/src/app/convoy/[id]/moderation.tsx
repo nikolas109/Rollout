@@ -7,12 +7,14 @@ import { Card, Muted, Screen } from '@/components/ui';
 import { can, canModerate, PERMISSION_ICON, PERMISSION_LABEL, type Permission } from '@/domain/permissions';
 import { useConvoy } from '@/hooks/useConvoy';
 import { errorMessage } from '@/lib/supabase';
-import { colors, spacing } from '@/lib/theme';
+import { spacing } from '@/lib/theme';
+import { useStyles, type StyleTokens } from '@/lib/themeContext';
 import { confirmEndTrip, confirmStartTrip } from '@/lib/tripConfirm';
 import { convoyApi } from '@/services/convoyService';
 
 /** Eine freigegebene Funktion: Überschrift mit Icon und Text, darunter Bedienung und ggf. Hinweis */
 function Feature({ permission, children, hint }: { permission: Permission; children: ReactNode; hint?: string | null }) {
+  const styles = useStyles(createStyles);
   return (
     <View testID={`feature-${permission}`}>
       <Card>
@@ -32,6 +34,7 @@ function Feature({ permission, children, hint }: { permission: Permission; child
  */
 export default function Moderation() {
   const { bundle, myContext, convoyId } = useConvoy();
+  const styles = useStyles(createStyles);
   const [busy, setBusy] = useState<'start' | 'end' | null>(null);
 
   if (!bundle) return null;
@@ -142,6 +145,7 @@ export default function Moderation() {
   );
 }
 
-const styles = StyleSheet.create({
-  title: { color: colors.text, fontSize: 17, fontWeight: '700', marginBottom: spacing.xs },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    title: { color: colors.text, fontSize: 17, fontFamily: fonts.bold, marginBottom: spacing.xs },
+  });

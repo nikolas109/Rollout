@@ -118,3 +118,23 @@ export function regionForPoints(points: LatLng[], paddingFactor = 1.4) {
     longitudeDelta: Math.max(0.01, (maxLng - minLng) * paddingFactor),
   };
 }
+
+export type Region = { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
+
+/** Kartenausschnitt, wenn noch keine Punkte bekannt sind (Eifel/Rheinland) */
+export const DEFAULT_REGION: Region = { latitude: 50.45, longitude: 6.95, latitudeDelta: 0.8, longitudeDelta: 0.8 };
+
+/** Mittelpunkt eines Kartenausschnitts; ohne Ausschnitt der von DEFAULT_REGION */
+export function regionCenter(region: Region | null | undefined): LatLng {
+  const { latitude, longitude } = region ?? DEFAULT_REGION;
+  return { lat: latitude, lng: longitude };
+}
+
+/**
+ * Standort für den Sonnenstand einer Karte: (1) eigene Position, (2) Mittelpunkt der Punkte (Route, Wegpunkte,
+ * Positionen), (3) Mittelpunkt von DEFAULT_REGION.
+ */
+export function mapLocation(own: LatLng | null | undefined, points: LatLng[] = []): LatLng {
+  if (own) return { lat: own.lat, lng: own.lng };
+  return regionCenter(regionForPoints(points));
+}

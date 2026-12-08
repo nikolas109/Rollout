@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
-import { colors, MIN_TOUCH, VEHICLE_COLORS } from '@/lib/theme';
+import { MIN_TOUCH, VEHICLE_COLORS } from '@/lib/theme';
+import { useStyles, type StyleTokens } from '@/lib/themeContext';
 import { DebugTag } from '@/lib/debug';
 
 /** Vorlesbare deutsche Namen statt Hex-Codes (Screenreader); je Eintrag von VEHICLE_COLORS */
@@ -16,6 +17,7 @@ export const VEHICLE_COLOR_NAME: Record<(typeof VEHICLE_COLORS)[number], string>
 };
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Fahrzeugfarbe">
       {VEHICLE_COLORS.map((color) => {
@@ -38,8 +40,9 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (col
   );
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  swatch: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: MIN_TOUCH / 2, borderWidth: 2, borderColor: colors.border },
-  selected: { borderWidth: 4, borderColor: '#FFFFFF' },
-});
+const createStyles = ({ colors }: StyleTokens) =>
+  StyleSheet.create({
+    row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    swatch: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: MIN_TOUCH / 2, borderWidth: 2, borderColor: colors.border },
+    selected: { borderWidth: 4, borderColor: colors.selectionRing },
+  });

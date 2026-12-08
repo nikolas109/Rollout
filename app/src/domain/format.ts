@@ -38,15 +38,29 @@ export function initials(name: string): string {
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
-/** Lesbare Textfarbe (schwarz/weiß) für eine Hintergrundfarbe nach WCAG-Luminanz (NFA-07). */
-export function contrastTextColor(hex: string): '#000000' | '#FFFFFF' {
+/** Relative Luminanz nach WCAG 2.1 für #RRGGBB; ungültige Werte → null */
+function relativeLuminance(hex: string): number | null {
   const value = hex.replace('#', '');
-  if (!/^[0-9a-fA-F]{6}$/.test(value)) return '#FFFFFF';
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return null;
   const [r, g, b] = [0, 2, 4].map((i) => {
     const c = parseInt(value.slice(i, i + 2), 16) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Kontrastverhältnis zweier Farben (#RRGGBB) nach WCAG 2.1, von 1 bis 21 (NFA-07). */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  if (la === null || lb === null) throw new Error(`Ungültige Farbe: ${la === null ? a : b}`);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** Lesbare Textfarbe (schwarz/weiß) für eine Hintergrundfarbe nach WCAG-Luminanz (NFA-07). */
+export function contrastTextColor(hex: string): '#000000' | '#FFFFFF' {
+  const luminance = relativeLuminance(hex);
+  if (luminance === null) return '#FFFFFF';
   // Kontrast zu Weiß vs. Schwarz vergleichen
   return (1.05 / (luminance + 0.05)) >= ((luminance + 0.05) / 0.05) ? '#FFFFFF' : '#000000';
 }

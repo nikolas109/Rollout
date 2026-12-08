@@ -1,10 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { contrastTextColor, initials } from '@/domain/format';
 import { ROLE_ICON, ROLE_LABEL, type Role } from '@/domain/permissions';
-import { colors } from '@/lib/theme';
+import { useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 
 /** Rolle immer mit Icon und Text (US-R-02, NFA-07) */
 export function RoleBadge({ role, compact }: { role: Role; compact?: boolean }) {
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.badge} accessibilityLabel={`Rolle: ${ROLE_LABEL[role]}`}>
       <Text style={styles.badgeText}>
@@ -15,7 +16,10 @@ export function RoleBadge({ role, compact }: { role: Role; compact?: boolean }) 
   );
 }
 
-/** Fahrzeugsymbol mit Farbe und Initialen; ausgegraut bei verlorenem Signal (FA-12) */
+/**
+ * Fahrzeugsymbol mit Farbe und Initialen; ausgegraut bei verlorenem Signal (FA-12).
+ * Farben aus der Palette, in der es gerendert wird: App-Theme in Listen, Kartenpalette auf der Karte (MapThemeScope).
+ */
 export function VehicleAvatar({
   name,
   color,
@@ -31,9 +35,12 @@ export function VehicleAvatar({
   detached?: boolean;
   size?: number;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   const background = stale ? colors.stale : color;
   return (
     <View
+      testID="vehicle-avatar"
       style={[
         styles.avatar,
         {
@@ -41,7 +48,7 @@ export function VehicleAvatar({
           height: size,
           borderRadius: size / 2,
           backgroundColor: background,
-          borderColor: detached ? colors.warning : isMe ? '#FFFFFF' : 'rgba(0,0,0,0.6)',
+          borderColor: detached ? colors.warning : isMe ? colors.selectionRing : colors.avatarBorder,
           borderWidth: detached || isMe ? 3 : 2,
         },
       ]}
@@ -53,15 +60,16 @@ export function VehicleAvatar({
   );
 }
 
-const styles = StyleSheet.create({
-  badge: {
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    alignSelf: 'flex-start',
-  },
-  badgeText: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  avatar: { alignItems: 'center', justifyContent: 'center' },
-  initials: { fontWeight: '800' },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    badge: {
+      backgroundColor: colors.surfaceRaised,
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      alignSelf: 'flex-start',
+    },
+    badgeText: { color: colors.text, fontSize: 13, fontFamily: fonts.semibold },
+    avatar: { alignItems: 'center', justifyContent: 'center' },
+    initials: { fontFamily: fonts.extrabold },
+  });

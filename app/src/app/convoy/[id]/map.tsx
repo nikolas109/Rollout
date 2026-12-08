@@ -1,7 +1,8 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, BackHandler, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, BackHandler, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionMenu, type MenuAction } from '@/components/ActionMenu';
@@ -12,7 +13,7 @@ import { QuickStatusBar } from '@/components/QuickStatusBar';
 import { RoleBadge, VehicleAvatar } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { formatAgo, formatDistance, formatDuration, isStale } from '@/domain/format';
-import { fromLngLat, haversineMeters, projectOntoPolyline, regionForPoints, type LatLng } from '@/domain/geo';
+import { fromLngLat, haversineMeters, mapLocation, projectOntoPolyline, regionForPoints, type LatLng } from '@/domain/geo';
 import {
   hasReachedTarget,
   nextStep,
@@ -21,15 +22,17 @@ import {
   type LastCalculation,
 } from '@/domain/navigation';
 import { can, canManagePermissions, canModerate, displayRole } from '@/domain/permissions';
-import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
+import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG, type QuickStatus } from '@/domain/quickStatus';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
+import { useMapScheme } from '@/hooks/useMapScheme';
 import { STATUS_LABEL } from '@/lib/labels';
-import { DARK_MAP_STYLE } from '@/lib/mapStyle';
+import { mapSchemeProps } from '@/lib/mapStyle';
 import { goToOverview, useGoToLobby } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
+import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import type { RouteResult } from '@/lib/types';
 import { DebugMode, DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
@@ -42,6 +45,7 @@ const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 type RoundButtonProps = { icon: string; label: string; onPress: () => void; active?: boolean };
 
 function RoundButton({ icon, label, onPress, active }: RoundButtonProps) {
+  const styles = useStyles(createStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -53,6 +57,44 @@ function RoundButton({ icon, label, onPress, active }: RoundButtonProps) {
       <Text style={[styles.roundIcon, active && styles.roundIconActive]}>{icon}</Text>
       <DebugTag label={label} />
     </Pressable>
+  );
+}
+
+/** Inhalt eines Fahrzeug-Markers; Farben aus der Kartenpalette (MapThemeScope), nicht aus dem App-Theme (3.5) */
+function VehicleMarker({
+  name,
+  color,
+  isMe,
+  stale,
+  staleText,
+  detached,
+  quick,
+  tag,
+  demo,
+  isTarget,
+}: {
+  name: string;
+  color: string | undefined;
+  isMe: boolean;
+  stale: boolean;
+  staleText: string;
+  detached: boolean;
+  quick: QuickStatus | null;
+  tag: { icon: string; label: string } | null;
+  demo: boolean;
+  isTarget: boolean;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles(createMarkerStyles);
+  return (
+    <View style={styles.markerWrap}>
+      {quick ? <Text style={styles.quickBadge}>{QUICK_STATUS[quick].icon}</Text> : null}
+      <VehicleAvatar name={name} color={color ?? colors.primary} stale={stale} isMe={isMe} detached={detached} size={isMe ? 44 : 40} />
+      {tag ? <Text style={styles.tagLabel}>{`${tag.icon} ${tag.label}`}</Text> : null}
+      {isMe && demo ? <Text style={styles.demoLabel}>DEMO</Text> : null}
+      {stale ? <Text style={styles.staleLabel}>{staleText}</Text> : null}
+      {isTarget ? <Text style={styles.targetLabel}>Ziel</Text> : null}
+    </View>
   );
 }
 
@@ -89,6 +131,9 @@ export default function LiveMap() {
     showBanner,
   } = useConvoy();
   const goToLobby = useGoToLobby();
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
+  const focused = useIsFocused();
   // FA-11: Hinweis an das betroffene Mitglied, an den Ersteller und an alle mit dem Recht „Fahrt starten und beenden“
   // (sie entscheiden, ob die Gruppe wartet)
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
@@ -165,6 +210,9 @@ export default function LiveMap() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bundle?.convoy.id],
   );
+  // Kartenmodus nach Sonnenstand am eigenen Standort, sonst in der Mitte von Route, Wegpunkten und Positionen (3.4)
+  const mapScheme = useMapScheme(me ?? mapLocation(null, [...routeLine, ...waypoints, ...Object.values(positions)]));
+  const mapColors = palettes[mapScheme];
 
   const stopNavigation = useCallback(() => {
     setNavTargetId(null);
@@ -313,12 +361,13 @@ export default function LiveMap() {
 
   return (
     <View style={styles.container}>
+      {/* Kein Header auf der Karte: Statusleiste nach Kartenmodus (A5), nur solange die Karte vorne liegt */}
+      {focused ? <StatusBar style={mapScheme === 'dark' ? 'light' : 'dark'} /> : null}
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={initialRegion}
-        userInterfaceStyle="dark"
-        customMapStyle={Platform.OS === 'android' ? DARK_MAP_STYLE : undefined}
+        {...mapSchemeProps(mapScheme)}
         toolbarEnabled={false}
         showsCompass
         onPanDrag={() => {
@@ -326,60 +375,61 @@ export default function LiveMap() {
         }}
         onPress={() => setSelectedId(null)}
       >
-        {routeLine.length >= 2 ? <Polyline coordinates={routeLine.map(toCoord)} strokeColor={colors.mainRoute} strokeWidth={6} zIndex={1} /> : null}
-        {navLine.length >= 2 ? (
-          <Polyline coordinates={navLine.map(toCoord)} strokeColor={colors.navRoute} strokeWidth={7} zIndex={2} />
-        ) : null}
-        {waypoints.map((w, i) => (
-          <Marker key={`wp-${i}`} coordinate={toCoord(w)} title={w.label} zIndex={3}>
-            <Text style={styles.waypointIcon}>{WAYPOINT_ICON[w.type]}</Text>
-          </Marker>
-        ))}
-        {Object.values(positions).map((p) => {
-          const member = membersById[p.userId];
-          if (!member) return null;
-          const isMe = p.userId === userId;
-          const stale = !isMe && isStale(p.lastSeen, now);
-          const name = member.profile?.display_name ?? '?';
-          const quick = activeQuickStatus(member.quick_status, member.quick_status_at, now);
-          const tag = member.vehicle_tag ? VEHICLE_TAG[member.vehicle_tag] : null;
-          return (
-            <Marker
-              key={`${p.userId}-${navTargetId === p.userId ? 'target' : 'plain'}`}
-              coordinate={toCoord(p)}
-              anchor={{ x: 0.5, y: 0.5 }}
-              zIndex={isMe ? 10 : 5}
-              accessibilityLabel={[
-                name,
-                stale ? `Signal verloren ${formatAgo(p.lastSeen, now)}` : null,
-                quick ? QUICK_STATUS[quick].label : null,
-                tag ? `${tag.label}sfahrzeug` : null,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-              onPress={(e) => {
-                e.stopPropagation();
-                if (!isMe) setSelectedId(p.userId);
-              }}
-            >
-              <View style={styles.markerWrap}>
-                {quick ? <Text style={styles.quickBadge}>{QUICK_STATUS[quick].icon}</Text> : null}
-                <VehicleAvatar
-                  name={name}
-                  color={member.profile?.vehicle_color ?? colors.primary}
-                  stale={stale}
-                  isMe={isMe}
-                  detached={gapStates[p.userId]?.status === 'detached'}
-                  size={isMe ? 44 : 40}
-                />
-                {tag ? <Text style={styles.tagLabel}>{`${tag.icon} ${tag.label}`}</Text> : null}
-                {isMe && demo.mode ? <Text style={styles.demoLabel}>DEMO</Text> : null}
-                {stale ? <Text style={styles.staleLabel}>{formatAgo(p.lastSeen, now)}</Text> : null}
-                {navTargetId === p.userId ? <Text style={styles.targetLabel}>Ziel</Text> : null}
-              </View>
+        <MapThemeScope scheme={mapScheme}>
+          {routeLine.length >= 2 ? (
+            <Polyline coordinates={routeLine.map(toCoord)} strokeColor={mapColors.mainRoute} strokeWidth={6} zIndex={1} />
+          ) : null}
+          {navLine.length >= 2 ? (
+            <Polyline coordinates={navLine.map(toCoord)} strokeColor={mapColors.navRoute} strokeWidth={7} zIndex={2} />
+          ) : null}
+          {waypoints.map((w, i) => (
+            <Marker key={`wp-${i}`} coordinate={toCoord(w)} title={w.label} zIndex={3}>
+              <Text style={styles.waypointIcon}>{WAYPOINT_ICON[w.type]}</Text>
             </Marker>
-          );
-        })}
+          ))}
+          {Object.values(positions).map((p) => {
+            const member = membersById[p.userId];
+            if (!member) return null;
+            const isMe = p.userId === userId;
+            const stale = !isMe && isStale(p.lastSeen, now);
+            const name = member.profile?.display_name ?? '?';
+            const quick = activeQuickStatus(member.quick_status, member.quick_status_at, now);
+            const tag = member.vehicle_tag ? VEHICLE_TAG[member.vehicle_tag] : null;
+            return (
+              <Marker
+                key={`${p.userId}-${navTargetId === p.userId ? 'target' : 'plain'}`}
+                coordinate={toCoord(p)}
+                anchor={{ x: 0.5, y: 0.5 }}
+                zIndex={isMe ? 10 : 5}
+                accessibilityLabel={[
+                  name,
+                  stale ? `Signal verloren ${formatAgo(p.lastSeen, now)}` : null,
+                  quick ? QUICK_STATUS[quick].label : null,
+                  tag ? `${tag.label}sfahrzeug` : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  if (!isMe) setSelectedId(p.userId);
+                }}
+              >
+                <VehicleMarker
+                  name={name}
+                  color={member.profile?.vehicle_color}
+                  isMe={isMe}
+                  stale={stale}
+                  staleText={formatAgo(p.lastSeen, now)}
+                  detached={gapStates[p.userId]?.status === 'detached'}
+                  quick={quick}
+                  tag={tag}
+                  demo={!!demo.mode}
+                  isTarget={navTargetId === p.userId}
+                />
+              </Marker>
+            );
+          })}
+        </MapThemeScope>
       </MapView>
 
       {/* Normale View mit Safe-Area-Abstand: In SafeAreaView lagen die Tippflächen auf iOS neben den sichtbaren Buttons */}
@@ -552,89 +602,95 @@ export default function LiveMap() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  top: { position: 'absolute', top: 0, left: 0, right: 0 },
-  topRow: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
-  topLeft: { flex: 1, gap: spacing.sm },
-  // Etwas tiefer: Ganz oben rechts kamen Taps auf dem iPhone nicht an (Ursache unklar, eine Button-Höhe tiefer geht es)
-  toolsColumn: { gap: spacing.sm, marginTop: ROUND_SIZE + spacing.sm, alignItems: 'flex-end' },
-  // Über den Buttons, damit sie beim Aus- und Einklappen darunter hervor- bzw. verschwinden
-  toolsToggle: { zIndex: 1 },
-  toolsRow: { flexDirection: 'row', gap: spacing.sm },
-  roundColumn: { gap: spacing.sm },
-  round: {
-    width: ROUND_SIZE,
-    height: ROUND_SIZE,
-    borderRadius: ROUND_SIZE / 2,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  roundIcon: { color: colors.text, fontSize: 22, fontWeight: '700' },
-  // Geöffnetes Menü: ☰ dick
-  roundActive: { borderWidth: 3, borderColor: colors.text },
-  roundIconActive: { fontSize: 26, fontWeight: '900' },
-  bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
-  panel: {
-    margin: spacing.md,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  panelTitle: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  panelText: { color: colors.textMuted, fontSize: 15 },
-  instruction: { color: colors.navRoute, fontSize: 18, fontWeight: '800' },
-  warning: { color: colors.warning, fontSize: 17, fontWeight: '800' },
-  hint: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
-  buttonRow: { flexDirection: 'row', gap: spacing.sm },
-  selectedRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: colors.textMuted, fontSize: 22 },
-  markerWrap: { alignItems: 'center' },
-  quickBadge: { fontSize: 20, marginBottom: -4 },
-  tagLabel: {
-    marginTop: 2,
-    color: '#FFFFFF',
-    backgroundColor: 'rgba(15,23,42,0.9)',
-    fontSize: 11,
-    fontWeight: '700',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  demoLabel: {
-    marginTop: 2,
-    color: '#FFFFFF',
-    backgroundColor: '#7E22CE',
-    fontSize: 10,
-    fontWeight: '900',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  staleLabel: {
-    marginTop: 2,
-    color: '#FFFFFF',
-    backgroundColor: 'rgba(15,23,42,0.85)',
-    fontSize: 11,
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  targetLabel: {
-    marginTop: 2,
-    color: '#000000',
-    backgroundColor: colors.navRoute,
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  waypointIcon: { fontSize: 26 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1 },
+    top: { position: 'absolute', top: 0, left: 0, right: 0 },
+    topRow: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
+    topLeft: { flex: 1, gap: spacing.sm },
+    // Etwas tiefer: Ganz oben rechts kamen Taps auf dem iPhone nicht an (Ursache unklar, eine Button-Höhe tiefer geht es)
+    toolsColumn: { gap: spacing.sm, marginTop: ROUND_SIZE + spacing.sm, alignItems: 'flex-end' },
+    // Über den Buttons, damit sie beim Aus- und Einklappen darunter hervor- bzw. verschwinden
+    toolsToggle: { zIndex: 1 },
+    toolsRow: { flexDirection: 'row', gap: spacing.sm },
+    roundColumn: { gap: spacing.sm },
+    round: {
+      width: ROUND_SIZE,
+      height: ROUND_SIZE,
+      borderRadius: ROUND_SIZE / 2,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    roundIcon: { color: colors.text, fontSize: 22, fontFamily: fonts.bold },
+    // Geöffnetes Menü: ☰ dick
+    roundActive: { borderWidth: 3, borderColor: colors.text },
+    roundIconActive: { fontSize: 26, fontFamily: fonts.black },
+    bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
+    panel: {
+      margin: spacing.md,
+      padding: spacing.lg,
+      gap: spacing.sm,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 8,
+      elevation: 8,
+    },
+    panelTitle: { color: colors.text, fontSize: 20, fontFamily: fonts.extrabold },
+    panelText: { color: colors.textMuted, fontSize: 15, fontFamily: fonts.regular },
+    instruction: { color: colors.navRoute, fontSize: 18, fontFamily: fonts.extrabold },
+    warning: { color: colors.warning, fontSize: 17, fontFamily: fonts.extrabold },
+    hint: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
+    buttonRow: { flexDirection: 'row', gap: spacing.sm },
+    selectedRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+    close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+    closeText: { color: colors.textMuted, fontSize: 22 },
+    waypointIcon: { fontSize: 26 },
+  });
+
+const createMarkerStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    markerWrap: { alignItems: 'center' },
+    quickBadge: { fontSize: 20, marginBottom: -4 },
+    tagLabel: {
+      marginTop: 2,
+      color: colors.text,
+      backgroundColor: colors.surface,
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+    demoLabel: {
+      marginTop: 2,
+      color: colors.primaryText,
+      backgroundColor: colors.primary,
+      fontSize: 10,
+      fontFamily: fonts.black,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+    staleLabel: {
+      marginTop: 2,
+      color: colors.text,
+      backgroundColor: colors.surface,
+      fontSize: 11,
+      fontFamily: fonts.regular,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+    targetLabel: {
+      marginTop: 2,
+      color: colors.onNavRoute,
+      backgroundColor: colors.navRoute,
+      fontSize: 11,
+      fontFamily: fonts.extrabold,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+  });
