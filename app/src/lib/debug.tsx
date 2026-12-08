@@ -52,6 +52,8 @@ export function screenName(pathname: string): string {
     if (sub === 'members') return 'Teilnehmende';
     if (sub === 'route') return 'Route bearbeiten';
     if (sub === 'plan') return 'Neue Fahrt planen';
+    if (sub === 'permissions') return 'Berechtigungen';
+    if (sub === 'moderation') return 'Moderator-Dashboard';
   }
   return pathname;
 }

@@ -6,7 +6,7 @@ import { asUser, createDatabase, createUser, rpc, sampleWaypoints } from './harn
 
 let db: PGlite;
 let owner: string;
-let moderator: string;
+let tagger: string;
 let member: string;
 let other: string;
 let convoyId: string;
@@ -19,15 +19,15 @@ const memberRow = (viewer: string, user: string) =>
 before(async () => {
   db = await createDatabase();
   owner = await createUser(db, 'Jonas');
-  moderator = await createUser(db, 'Sarah');
+  tagger = await createUser(db, 'Sarah');
   member = await createUser(db, 'Lea');
   other = await createUser(db, 'Tim');
   convoyId = await rpc<string>(db, owner, 'create_convoy', { p_name: 'Feinschliff', p_waypoints: sampleWaypoints });
   const code = await asUser(db, owner, async (tx) =>
     (await tx.query<any>('select code from convoy_invites where convoy_id = $1', [convoyId])).rows[0].code,
   );
-  for (const user of [moderator, member, other]) await rpc(db, user, 'join_convoy', { p_code: code });
-  await rpc(db, owner, 'set_member_role', { p_convoy: convoyId, p_user: moderator, p_role: 'moderator' });
+  for (const user of [tagger, member, other]) await rpc(db, user, 'join_convoy', { p_code: code });
+  await rpc(db, owner, 'set_permission', { p_convoy: convoyId, p_user: tagger, p_permission: 'tagVehicles', p_granted: true });
 });
 
 after(async () => {
@@ -96,7 +96,7 @@ describe('Freigabe pausieren (FA-16)', () => {
 });
 
 describe('Führungs-/Schlussfahrzeug (FA-15)', () => {
-  test('Mitglieder dürfen keine Markierung setzen', async () => {
+  test('Mitglieder ohne Recht "tagVehicles" dürfen keine Markierung setzen', async () => {
     await assert.rejects(
       rpc(db, member, 'set_vehicle_tag', { p_convoy: convoyId, p_user: member, p_tag: 'lead' }),
       /Berechtigung/,
@@ -104,7 +104,7 @@ describe('Führungs-/Schlussfahrzeug (FA-15)', () => {
   });
 
   test('pro Kolonne genau ein Führungsfahrzeug – neue Markierung verschiebt die alte', async () => {
-    await rpc(db, moderator, 'set_vehicle_tag', { p_convoy: convoyId, p_user: member, p_tag: 'lead' });
+    await rpc(db, tagger, 'set_vehicle_tag', { p_convoy: convoyId, p_user: member, p_tag: 'lead' });
     await rpc(db, owner, 'set_vehicle_tag', { p_convoy: convoyId, p_user: other, p_tag: 'lead' });
     await rpc(db, owner, 'set_vehicle_tag', { p_convoy: convoyId, p_user: member, p_tag: 'sweep' });
     assert.equal((await memberRow(owner, other)).vehicle_tag, 'lead');
@@ -117,23 +117,24 @@ describe('Führungs-/Schlussfahrzeug (FA-15)', () => {
 describe('Ersteller-Rolle übertragen (US-E-06)', () => {
   test('nur der Ersteller darf übertragen', async () => {
     await assert.rejects(
-      rpc(db, moderator, 'transfer_ownership', { p_convoy: convoyId, p_user: moderator }),
+      rpc(db, tagger, 'transfer_ownership', { p_convoy: convoyId, p_user: tagger }),
       /Berechtigung/,
     );
   });
 
-  test('neue Person wird Ersteller, bisherige Moderator – genau ein Ersteller', async () => {
+  test('neue Person wird Ersteller, bisherige Mitglied mit allen Rechten – genau ein Ersteller', async () => {
     await rpc(db, owner, 'transfer_ownership', { p_convoy: convoyId, p_user: member });
     assert.equal((await memberRow(owner, member)).role, 'owner');
-    assert.equal((await memberRow(owner, owner)).role, 'moderator');
+    assert.equal((await memberRow(owner, owner)).role, 'member');
     const owners = await asUser(db, owner, async (tx) =>
       (await tx.query(`select * from convoy_members where convoy_id = $1 and role = 'owner'`, [convoyId])).rows,
     );
     assert.equal(owners.length, 1);
   });
 
-  test('die neue Erstellerin darf beenden, die bisherige nicht mehr', async () => {
-    await assert.rejects(rpc(db, owner, 'end_convoy', { p_convoy: convoyId }), /Berechtigung/);
+  test('die bisherige Person darf nicht mehr übertragen; ohne "startEnd" darf niemand beenden; die neue Erstellerin beendet', async () => {
+    await assert.rejects(rpc(db, owner, 'transfer_ownership', { p_convoy: convoyId, p_user: owner }), /Berechtigung/);
+    await assert.rejects(rpc(db, tagger, 'end_convoy', { p_convoy: convoyId }), /Berechtigung/);
     await rpc(db, member, 'set_quick_status', { p_convoy: convoyId, p_status: 'fuel' });
     await rpc(db, member, 'end_convoy', { p_convoy: convoyId });
     assert.equal((await memberRow(member, member)).quick_status, null);

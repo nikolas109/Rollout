@@ -1,19 +1,8 @@
-import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
-import { Alert } from 'react-native';
-import { ConvoyProvider, useConvoy } from '@/hooks/useConvoy';
+import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
+import { ExitWatcher } from '@/components/ExitWatcher';
+import { ConvoyProvider } from '@/hooks/useConvoy';
 import { useSession } from '@/lib/session';
 import { colors } from '@/lib/theme';
-
-function RemovedWatcher() {
-  const { removed, bundle } = useConvoy();
-  useEffect(() => {
-    if (!removed) return;
-    Alert.alert('Entfernt', `Du wurdest aus „${bundle?.convoy.name ?? 'der Kolonne'}“ entfernt.`);
-    router.dismissTo('/');
-  }, [removed, bundle?.convoy.name]);
-  return null;
-}
 
 export default function ConvoyLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,7 +11,7 @@ export default function ConvoyLayout() {
 
   return (
     <ConvoyProvider convoyId={id} userId={userId}>
-      <RemovedWatcher />
+      <ExitWatcher userId={userId} />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
@@ -36,6 +25,8 @@ export default function ConvoyLayout() {
         <Stack.Screen name="members" options={{ title: 'Teilnehmende', presentation: 'modal' }} />
         <Stack.Screen name="route" options={{ title: 'Route bearbeiten' }} />
         <Stack.Screen name="plan" options={{ title: 'Neue Fahrt planen' }} />
+        <Stack.Screen name="permissions" options={{ title: 'Berechtigungen' }} />
+        <Stack.Screen name="moderation" options={{ title: 'Moderator-Dashboard' }} />
       </Stack>
     </ConvoyProvider>
   );

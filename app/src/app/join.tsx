@@ -85,7 +85,7 @@ export default function JoinScreen() {
       <Muted>
         {params.code
           ? 'Code aus der Einladung übernommen – tippe auf „Beitreten“.'
-          : 'Den Code bekommst du vom Ersteller oder einem Moderator der Kolonne.'}
+          : 'Den Code bekommst du vom Ersteller oder einer berechtigten Person der Kolonne.'}
       </Muted>
       <TextField
         label="Einladungscode"

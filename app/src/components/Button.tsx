@@ -29,6 +29,7 @@ export function Button({
   loading,
   icon,
   style,
+  accessibilityLabel,
   accessibilityHint,
 }: {
   title: string;
@@ -39,13 +40,15 @@ export function Button({
   loading?: boolean;
   icon?: string;
   style?: StyleProp<ViewStyle>;
+  /** Nur nötig, wenn der sichtbare Titel allein nicht eindeutig ist (z. B. gleiche Buttons in einer Liste) */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 }) {
   const inactive = disabled || loading;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       onPress={onPress}
@@ -69,7 +72,7 @@ export function Button({
           </Text>
         </View>
       )}
-      <DebugTag label={title} />
+      <DebugTag label={accessibilityLabel ?? title} />
     </Pressable>
   );
 }

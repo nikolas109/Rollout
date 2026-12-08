@@ -1,4 +1,4 @@
-import type { Role } from '@/domain/permissions';
+import type { StoredRole } from '@/domain/permissions';
 import type { QuickStatus } from '@/domain/quickStatus';
 import type { RouteStep } from '@/domain/navigation';
 
@@ -41,13 +41,20 @@ export type Trip = {
 export type Member = {
   convoy_id: string;
   user_id: string;
-  role: Role;
+  role: StoredRole;
   vehicle_tag: 'lead' | 'sweep' | null;
   sharing_paused: boolean;
   quick_status: QuickStatus | null;
   quick_status_at: string | null;
   joined_at: string;
   profile: Profile | null;
+};
+
+/** Eintrag der Sperrliste (nur für den Ersteller lesbar); display_name ist ein Schnappschuss beim Entfernen */
+export type ConvoyBan = {
+  user_id: string;
+  display_name: string;
+  banned_at: string;
 };
 
 export type WaypointType = 'meetup' | 'stop' | 'destination';
@@ -68,7 +75,9 @@ export type ConvoyEventType =
   | 'role_changed'
   | 'quick_status'
   | 'owner_transferred'
-  | 'vehicle_tag';
+  | 'vehicle_tag'
+  | 'permission_changed'
+  | 'member_unbanned';
 
 export type ConvoyEvent = {
   id: string;

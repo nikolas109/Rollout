@@ -6,7 +6,7 @@ import { applyMigration, asUser, createDatabase, createUser, rpc, sampleRoute, s
 
 let db: PGlite;
 let owner: string;
-let moderator: string;
+let planner: string;
 let member: string;
 let latecomer: string;
 let outsider: string;
@@ -31,16 +31,16 @@ const position = (userId: string) =>
 before(async () => {
   db = await createDatabase();
   owner = await createUser(db, 'Jonas');
-  moderator = await createUser(db, 'Sarah');
+  planner = await createUser(db, 'Sarah');
   member = await createUser(db, 'Lea');
   latecomer = await createUser(db, 'Tim');
   outsider = await createUser(db, 'Fremd');
 
   convoyId = await rpc<string>(db, owner, 'create_convoy', { p_name: 'Stammtisch', p_waypoints: sampleWaypoints, p_route: sampleRoute });
   code = (await rows<{ code: string }>(owner, 'select code from convoy_invites where convoy_id = $1', [convoyId]))[0].code;
-  await rpc(db, moderator, 'join_convoy', { p_code: code });
+  await rpc(db, planner, 'join_convoy', { p_code: code });
   await rpc(db, member, 'join_convoy', { p_code: code });
-  await rpc(db, owner, 'set_member_role', { p_convoy: convoyId, p_user: moderator, p_role: 'moderator' });
+  await rpc(db, owner, 'set_permission', { p_convoy: convoyId, p_user: planner, p_permission: 'planTrip', p_granted: true });
 });
 
 after(async () => {
@@ -54,13 +54,19 @@ describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
     await rejects(rpc(db, owner, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip }), /läuft bereits/);
   });
 
-  test('erste Fahrt beenden: Positionen weg, Mitglieder, Rollen und Code bleiben, Fahrt im Verlauf', async () => {
+  test('erste Fahrt beenden: Positionen weg, Mitglieder, Rollen, Rechte und Code bleiben, Fahrt im Verlauf', async () => {
     await position(member);
     await rpc(db, owner, 'end_convoy', { p_convoy: convoyId });
 
     assert.equal((await rows(owner, 'select * from positions where convoy_id = $1', [convoyId])).length, 0);
     const roles = await rows<{ role: string }>(owner, 'select role from convoy_members where convoy_id = $1 order by role', [convoyId]);
-    assert.deepEqual(roles.map((r) => r.role), ['member', 'moderator', 'owner']);
+    assert.deepEqual(roles.map((r) => r.role), ['member', 'member', 'owner']);
+    const permissions = await rows<{ user_id: string; permission: string }>(
+      owner,
+      'select user_id, permission from convoy_permissions where convoy_id = $1',
+      [convoyId],
+    );
+    assert.deepEqual(permissions, [{ user_id: planner, permission: 'planTrip' }]);
     assert.equal((await rows<{ code: string }>(owner, 'select code from convoy_invites where convoy_id = $1', [convoyId]))[0].code, code);
 
     const trips = await rows<{ destination_label: string; participants: number; distance_m: number }>(
@@ -79,18 +85,18 @@ describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
     assert.equal(await rpc(db, latecomer, 'join_convoy', { p_code: code }), convoyId);
   });
 
-  test('Mitglied darf keine neue Fahrt planen, Nicht-Mitglied erst recht nicht', async () => {
+  test('Mitglied ohne Recht darf keine neue Fahrt planen, Nicht-Mitglied erst recht nicht', async () => {
     await rejects(rpc(db, member, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip }), /Berechtigung/);
     await rejects(rpc(db, outsider, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip }), /kein Mitglied/);
   });
 
   test('neue Fahrt braucht ein Ziel', async () => {
-    await rejects(rpc(db, moderator, 'plan_trip', { p_convoy: convoyId, p_waypoints: [secondTrip[0]] }), /genau ein Ziel/);
+    await rejects(rpc(db, planner, 'plan_trip', { p_convoy: convoyId, p_waypoints: [secondTrip[0]] }), /genau ein Ziel/);
     assert.equal(await status(), 'ended');
   });
 
-  test('Moderator plant die zweite Fahrt mit neuem Treffpunkt und Ziel', async () => {
-    await rpc(db, moderator, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip });
+  test('mit dem Recht "planTrip" plant man die zweite Fahrt mit neuem Treffpunkt und Ziel', async () => {
+    await rpc(db, planner, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip });
     const convoy = (
       await rows<{ status: string; started_at: string | null; ended_at: string | null; route_geometry: unknown }>(
         member,

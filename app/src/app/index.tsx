@@ -7,6 +7,7 @@ import { Button } from '@/components/Button';
 import { RoleBadge } from '@/components/RoleBadge';
 import { Card, ErrorText, Heading, Muted } from '@/components/ui';
 import { formatDistance } from '@/domain/format';
+import { displayRole } from '@/domain/permissions';
 import { STATUS_LABEL } from '@/lib/labels';
 import { useSession } from '@/lib/session';
 import { errorMessage, isSupabaseConfigured } from '@/lib/supabase';
@@ -119,7 +120,7 @@ export default function Home() {
             <Muted>Du bist noch in keiner Kolonne. Erstelle eine neue Ausfahrt oder tritt mit einem Code bei.</Muted>
           </Card>
         ) : null}
-        {convoys?.map(({ convoy, role }) => (
+        {convoys?.map(({ convoy, role, permissions }) => (
           <Pressable
             key={convoy.id}
             accessibilityRole="button"
@@ -131,7 +132,7 @@ export default function Home() {
               <Text style={styles.convoyName}>{convoy.name}</Text>
               <Text style={styles.status}>{STATUS_LABEL[convoy.status]}</Text>
             </View>
-            <RoleBadge role={role} />
+            <RoleBadge role={displayRole({ role, permissions })} />
             {convoy.route_distance_m ? <Muted>Hauptroute {formatDistance(convoy.route_distance_m)}</Muted> : null}
             <DebugTag label={`Kolonne „${convoy.name}“`} />
           </Pressable>

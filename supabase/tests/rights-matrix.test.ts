@@ -1,4 +1,4 @@
-// Rechtematrix (KONZEPT_V2.md 5.2) und Akzeptanzkriterien US-R-01, US-E-01..05, US-MI-01/07, US-MO-01..03.
+// Rechte (Ersteller und Einzelrechte statt fester Rechtematrix) und Akzeptanzkriterien US-R-01, US-E-01..05, US-MI-01/07, US-MO-01..03.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PGlite } from '@electric-sql/pglite';
@@ -6,7 +6,7 @@ import { asUser, createDatabase, createUser, rpc, sampleRoute, sampleWaypoints }
 
 let db: PGlite;
 let owner: string;
-let moderator: string;
+let helper: string;
 let member: string;
 let outsider: string;
 let convoyId: string;
@@ -26,7 +26,7 @@ async function count(userId: string | null, sql: string, params: unknown[] = [],
 before(async () => {
   db = await createDatabase();
   owner = await createUser(db, 'Jonas');
-  moderator = await createUser(db, 'Sarah');
+  helper = await createUser(db, 'Sarah');
   member = await createUser(db, 'Lea');
   outsider = await createUser(db, 'Fremd');
 });
@@ -89,7 +89,7 @@ describe('Beitreten per Code (FA-03, US-MI-01)', () => {
   test('Code ist tolerant gegenüber Kleinschreibung und Leerzeichen; Rolle ist "member"', async () => {
     const messyCode = ` ${inviteCode.slice(0, 3).toLowerCase()} ${inviteCode.slice(3)} `;
     assert.equal(await rpc(db, member, 'join_convoy', { p_code: messyCode }), convoyId);
-    assert.equal(await rpc(db, moderator, 'join_convoy', { p_code: inviteCode }), convoyId);
+    assert.equal(await rpc(db, helper, 'join_convoy', { p_code: inviteCode }), convoyId);
     // doppelter Beitritt ist unschädlich
     assert.equal(await rpc(db, member, 'join_convoy', { p_code: inviteCode }), convoyId);
 
@@ -124,33 +124,29 @@ describe('Lesezugriff (RLS)', () => {
   });
 });
 
-describe('Rollen vergeben (FA-06, US-E-02)', () => {
-  test('Mitglied und Moderator dürfen keine Rollen vergeben', async () => {
-    await rejects(
-      rpc(db, member, 'set_member_role', { p_convoy: convoyId, p_user: member, p_role: 'moderator' }),
-      /Berechtigung/,
-    );
+describe('Berechtigungen vergeben (FA-06, US-E-02)', () => {
+  const grant = (actor: string, user: string, permission: string) =>
+    rpc(db, actor, 'set_permission', { p_convoy: convoyId, p_user: user, p_permission: permission, p_granted: true });
+
+  test('Mitglieder dürfen keine Berechtigungen vergeben', async () => {
+    await rejects(grant(member, member, 'invite'), /Berechtigung/);
   });
 
-  test('Ersteller ernennt Moderator; Event wird protokolliert', async () => {
-    await rpc(db, owner, 'set_member_role', { p_convoy: convoyId, p_user: moderator, p_role: 'moderator' });
-    assert.equal(await count(moderator, `select * from convoy_members where role = 'moderator'`), 1);
-    assert.equal(await count(member, `select * from convoy_events where type = 'role_changed'`), 1);
-    await rejects(
-      rpc(db, moderator, 'set_member_role', { p_convoy: convoyId, p_user: member, p_role: 'moderator' }),
-      /Berechtigung/,
-    );
+  test('Ersteller vergibt Einzelrechte; Events werden protokolliert', async () => {
+    await grant(owner, helper, 'invite');
+    await grant(owner, helper, 'editRoute');
+    assert.equal(await count(member, 'select * from convoy_permissions where user_id = $1', [helper]), 2);
+    assert.equal(await count(member, `select * from convoy_events where type = 'permission_changed'`), 2);
+    // Auch mit Rechten vergibt man selbst keine
+    await rejects(grant(helper, member, 'invite'), /Berechtigung/);
   });
 
-  test('Ersteller-Rolle kann nicht per set_member_role geändert werden', async () => {
-    await rejects(
-      rpc(db, owner, 'set_member_role', { p_convoy: convoyId, p_user: owner, p_role: 'member' }),
-      /Erstellers/,
-    );
+  test('dem Ersteller selbst werden keine Rechte vergeben', async () => {
+    await rejects(grant(owner, owner, 'invite'), /Ersteller/);
   });
 
-  test('Moderator sieht den Einladungscode (US-MO-01)', async () => {
-    assert.equal(await count(moderator, 'select * from convoy_invites'), 1);
+  test('wer das Recht "invite" hat, sieht den Einladungscode (US-MO-01)', async () => {
+    assert.equal(await count(helper, 'select * from convoy_invites'), 1);
   });
 });
 
@@ -195,8 +191,8 @@ describe('Route ändern (FA-07, FA-10, US-MO-02)', () => {
     );
   });
 
-  test('Moderator ändert die Route; alle sehen Event mit Namen', async () => {
-    await rpc(db, moderator, 'update_route', { p_convoy: convoyId, p_waypoints: newWaypoints, p_route: sampleRoute });
+  test('mit dem Recht "editRoute" ändert man die Route; alle sehen Event mit Namen', async () => {
+    await rpc(db, helper, 'update_route', { p_convoy: convoyId, p_waypoints: newWaypoints, p_route: sampleRoute });
     const event = await asUser(db, member, async (tx) =>
       (await tx.query<any>(`select payload from convoy_events where type = 'route_changed'`)).rows[0],
     );
@@ -231,8 +227,8 @@ describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', ()
     await rejects(broadcast(member), /row-level security/);
   });
 
-  test('nur der Ersteller darf starten', async () => {
-    await rejects(rpc(db, moderator, 'start_convoy', { p_convoy: convoyId }), /Berechtigung/);
+  test('ohne Recht "startEnd" darf niemand starten, der Ersteller schon', async () => {
+    await rejects(rpc(db, helper, 'start_convoy', { p_convoy: convoyId }), /Berechtigung/);
     await rejects(rpc(db, member, 'start_convoy', { p_convoy: convoyId }), /Berechtigung/);
     await rpc(db, owner, 'start_convoy', { p_convoy: convoyId });
   });
@@ -242,13 +238,13 @@ describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', ()
     await position(member); // Upsert
     await position(owner);
     await broadcast(member);
-    assert.equal(await count(moderator, 'select * from positions'), 2);
+    assert.equal(await count(helper, 'select * from positions'), 2);
   });
 
   test('niemand darf die Position anderer schreiben', async () => {
     await rejects(
       asUser(db, member, (tx) =>
-        tx.query('insert into positions (convoy_id, user_id, lat, lng) values ($1, $2, 1, 1)', [convoyId, moderator]),
+        tx.query('insert into positions (convoy_id, user_id, lat, lng) values ($1, $2, 1, 1)', [convoyId, helper]),
       ),
       /row-level security/,
     );
@@ -272,9 +268,9 @@ describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', ()
     assert.equal(await count(member, 'select * from realtime.messages', [], 'convoy:kein-uuid'), 0);
   });
 
-  test('Moderator darf nicht beenden und nicht löschen', async () => {
-    await rejects(rpc(db, moderator, 'end_convoy', { p_convoy: convoyId }), /Berechtigung/);
-    await rejects(rpc(db, moderator, 'delete_convoy', { p_convoy: convoyId }), /Berechtigung/);
+  test('ohne Recht "startEnd" darf niemand beenden; löschen darf nur der Ersteller', async () => {
+    await rejects(rpc(db, helper, 'end_convoy', { p_convoy: convoyId }), /Berechtigung/);
+    await rejects(rpc(db, helper, 'delete_convoy', { p_convoy: convoyId }), /Berechtigung/);
   });
 
   test('laufende Fahrt kann nicht gelöscht werden', async () => {
@@ -305,28 +301,31 @@ describe('Mitglieder entfernen und verlassen (FA-09, US-MO-03, US-MI-07)', () =>
     const code = await asUser(db, owner, async (tx) =>
       (await tx.query<any>('select code from convoy_invites where convoy_id = $1', [convoy])).rows[0].code,
     );
-    for (const user of [moderator, member, secondMember]) {
+    for (const user of [helper, member, secondMember]) {
       await rpc(db, user, 'join_convoy', { p_code: code });
     }
-    await rpc(db, owner, 'set_member_role', { p_convoy: convoy, p_user: moderator, p_role: 'moderator' });
+    await rpc(db, owner, 'set_permission', { p_convoy: convoy, p_user: helper, p_permission: 'removeMembers', p_granted: true });
   });
 
-  test('Mitglied darf niemanden entfernen', async () => {
+  const setInvite = (granted: boolean) =>
+    rpc(db, owner, 'set_permission', { p_convoy: convoy, p_user: secondMember, p_permission: 'invite', p_granted: granted });
+
+  test('Mitglied ohne Recht darf niemanden entfernen', async () => {
     await rejects(rpc(db, member, 'remove_member', { p_convoy: convoy, p_user: secondMember }), /Berechtigung/);
   });
 
-  test('Moderator darf weder Ersteller noch andere Moderatoren entfernen', async () => {
-    await rejects(rpc(db, moderator, 'remove_member', { p_convoy: convoy, p_user: owner }), /Ersteller/);
-    await rpc(db, owner, 'set_member_role', { p_convoy: convoy, p_user: secondMember, p_role: 'moderator' });
+  test('mit "removeMembers" weder den Ersteller noch Personen mit Berechtigungen entfernen', async () => {
+    await rejects(rpc(db, helper, 'remove_member', { p_convoy: convoy, p_user: owner }), /Ersteller/);
+    await setInvite(true);
     await rejects(
-      rpc(db, moderator, 'remove_member', { p_convoy: convoy, p_user: secondMember }),
-      /nur Mitglieder/,
+      rpc(db, helper, 'remove_member', { p_convoy: convoy, p_user: secondMember }),
+      /nur der Ersteller/,
     );
-    await rpc(db, owner, 'set_member_role', { p_convoy: convoy, p_user: secondMember, p_role: 'member' });
+    await setInvite(false);
   });
 
-  test('Moderator entfernt ein Mitglied; es sieht die Kolonne danach nicht mehr', async () => {
-    await rpc(db, moderator, 'remove_member', { p_convoy: convoy, p_user: secondMember });
+  test('mit "removeMembers" ein Mitglied ohne Rechte entfernen; es sieht die Kolonne danach nicht mehr', async () => {
+    await rpc(db, helper, 'remove_member', { p_convoy: convoy, p_user: secondMember });
     assert.equal(await count(secondMember, 'select * from convoys where id = $1', [convoy]), 0);
   });
 

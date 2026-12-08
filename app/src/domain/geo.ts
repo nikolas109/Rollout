@@ -100,12 +100,17 @@ export function bearingDegrees(a: LatLng, b: LatLng): number {
 /** Kartenausschnitt, der alle Punkte enthält (mit Rand). */
 export function regionForPoints(points: LatLng[], paddingFactor = 1.4) {
   if (points.length === 0) return null;
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLng = Math.min(...lngs);
-  const maxLng = Math.max(...lngs);
+  // Schleife statt Math.min(...array): Spread überschreitet bei sehr langen Routen das Argument-Limit (Stack-Überlauf)
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const { lat, lng } of points) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
   return {
     latitude: (minLat + maxLat) / 2,
     longitude: (minLng + maxLng) / 2,

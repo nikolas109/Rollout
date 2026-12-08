@@ -20,7 +20,7 @@ import {
   shouldRecalculateRoute,
   type LastCalculation,
 } from '@/domain/navigation';
-import { can } from '@/domain/permissions';
+import { can, canManagePermissions, canModerate, displayRole } from '@/domain/permissions';
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
@@ -41,12 +41,12 @@ const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
 type RoundButtonProps = { icon: string; label: string; onPress: () => void; active?: boolean };
 
-function RoundButton({ icon, label, onPress, active = false }: RoundButtonProps) {
+function RoundButton({ icon, label, onPress, active }: RoundButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ expanded: active }}
+      accessibilityState={active === undefined ? undefined : { expanded: active }}
       onPress={onPress}
       style={({ pressed }) => [styles.round, active && styles.roundActive, pressed && { opacity: 0.7 }]}
     >
@@ -75,7 +75,8 @@ export default function LiveMap() {
   const {
     bundle,
     convoyId,
-    myRole,
+    myContext,
+    permissionsOf,
     myMember,
     membersById,
     positions,
@@ -88,11 +89,12 @@ export default function LiveMap() {
     showBanner,
   } = useConvoy();
   const goToLobby = useGoToLobby();
-  // FA-11: Hinweis an das betroffene Mitglied und an den Ersteller
+  // FA-11: Hinweis an das betroffene Mitglied, an den Ersteller und an alle mit dem Recht „Fahrt starten und beenden“
+  // (sie entscheiden, ob die Gruppe wartet)
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
     if (userId && detachedIds.includes(userId)) {
       showBanner('⚠ Du hast den Anschluss verloren – „Route zur Gruppe“ hilft dir zurück.', 'warning');
-    } else if (myRole === 'owner') {
+    } else if (can(myContext, 'startEnd')) {
       const names = detachedIds.map((id) => membersById[id]?.profile?.display_name ?? 'Jemand').join(', ');
       showBanner(`⚠ Abgerissen: ${names}. Soll die Gruppe warten?`, 'warning');
     }
@@ -106,7 +108,7 @@ export default function LiveMap() {
   const [hideLocationHint, setHideLocationHint] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const canEditRoute = can(myRole, 'editRoute');
+  const canEditRoute = can(myContext, 'editRoute');
   // Bleibt während der Schließen-Animation gerendert
   const [toolsVisible, setToolsVisible] = useState(false);
   const [toolsProgress] = useState(() => new Animated.Value(0));
@@ -304,7 +306,7 @@ export default function LiveMap() {
       hint: 'Die Fahrt läuft weiter. Deinen Standort teilst du erst wieder, wenn du die Kolonne öffnest.',
       onPress: goToOverview,
     },
-    ...(can(myRole, 'startEnd') ? [{ label: '🏁 Fahrt beenden', destructive: true, onPress: endRide }] : []),
+    ...(can(myContext, 'startEnd') ? [{ label: '🏁 Fahrt beenden', destructive: true, onPress: endRide }] : []),
   ];
 
   if (!convoy || !userId) return <View style={styles.container} />;
@@ -411,7 +413,14 @@ export default function LiveMap() {
             ) : null}
           </View>
           <View style={styles.toolsColumn}>
-            <View style={styles.toolsToggle}>
+            {/* 🔑 und 🛡️ stehen immer links neben dem ☰, unabhängig vom Ausklappzustand */}
+            <View style={[styles.toolsToggle, styles.toolsRow]} pointerEvents="box-none">
+              {canManagePermissions(myContext) ? (
+                <RoundButton icon="🔑" label="Berechtigungen" onPress={() => router.push(`/convoy/${convoyId}/permissions`)} />
+              ) : null}
+              {canModerate(myContext) ? (
+                <RoundButton icon="🛡️" label="Moderator-Dashboard" onPress={() => router.push(`/convoy/${convoyId}/moderation`)} />
+              ) : null}
               <RoundButton icon="☰" label={toolsOpen ? 'Menü einklappen' : 'Menü ausklappen'} active={toolsOpen} onPress={toggleTools} />
             </View>
             {toolsVisible ? (
@@ -479,7 +488,7 @@ export default function LiveMap() {
               />
               <View style={styles.flex}>
                 <Text style={styles.panelTitle}>{selectedMember.profile?.display_name}</Text>
-                <RoleBadge role={selectedMember.role} />
+                <RoleBadge role={displayRole({ role: selectedMember.role, permissions: permissionsOf(selectedMember.user_id) })} />
                 <Text style={styles.panelText}>
                   {[
                     selectedMember.vehicle_tag ? `${VEHICLE_TAG[selectedMember.vehicle_tag].icon} ${VEHICLE_TAG[selectedMember.vehicle_tag].label}` : null,
@@ -550,9 +559,10 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
   topLeft: { flex: 1, gap: spacing.sm },
   // Etwas tiefer: Ganz oben rechts kamen Taps auf dem iPhone nicht an (Ursache unklar, eine Button-Höhe tiefer geht es)
-  toolsColumn: { gap: spacing.sm, marginTop: ROUND_SIZE + spacing.sm },
+  toolsColumn: { gap: spacing.sm, marginTop: ROUND_SIZE + spacing.sm, alignItems: 'flex-end' },
   // Über den Buttons, damit sie beim Aus- und Einklappen darunter hervor- bzw. verschwinden
   toolsToggle: { zIndex: 1 },
+  toolsRow: { flexDirection: 'row', gap: spacing.sm },
   roundColumn: { gap: spacing.sm },
   round: {
     width: ROUND_SIZE,

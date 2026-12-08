@@ -17,6 +17,15 @@ export function buildInviteLink(code: string): string {
 export function parseInvitePayload(data: string): string | null {
   const trimmed = data.trim();
   const match = trimmed.match(/[?&]code=([^&#]+)/i);
-  const candidate = normalizeInviteCode(match ? decodeURIComponent(match[1]) : trimmed);
+  let raw = trimmed;
+  if (match) {
+    try {
+      raw = decodeURIComponent(match[1]);
+    } catch {
+      // Kaputte %-Kodierung (z. B. fremder QR-Code): kein Code, der Scan wird ignoriert
+      return null;
+    }
+  }
+  const candidate = normalizeInviteCode(raw);
   return isPlausibleInviteCode(candidate) ? candidate : null;
 }

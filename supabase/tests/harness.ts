@@ -37,6 +37,11 @@ const SUPABASE_STUBS = `
   grant select, insert on realtime.messages to authenticated;
   grant usage on sequence realtime.messages_id_seq to authenticated;
   grant execute on function realtime.topic() to anon, authenticated;
+  -- Wie realtime.send in Supabase: Broadcast aus der Datenbank, landet als Zeile in realtime.messages
+  create function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+  returns void language sql as $$
+    insert into realtime.messages (topic, extension, event, payload) values ($3, 'broadcast', $2, $1)
+  $$;
 
   create publication supabase_realtime;
 `;

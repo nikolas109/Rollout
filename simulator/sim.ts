@@ -9,6 +9,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fromLngLat, polylineLengthMeters, type LatLng } from '../app/src/domain/geo.ts';
+import { subscribePrivateChannel } from './channel.ts';
+import { parseOptions, type DriverProfile } from './options.ts';
 import { advance, createFleet, positionOf, reproject, type SimVehicle } from './vehicles.ts';
 
 const BROADCAST_EVERY_TICKS = 2; // Tick = 1 s → Broadcast alle 2 s
@@ -16,22 +18,14 @@ const PERSIST_EVERY_MS = 25_000;
 const POLL_EVERY_MS = 5_000;
 const SESSIONS_FILE = join(import.meta.dirname, '.sim-sessions.json');
 
-const DRIVERS = [
-  { name: 'Marie', color: '#DC2626', model: 'Mazda MX-5' },
-  { name: 'Tim', color: '#16A34A', model: 'BMW 320i' },
-  { name: 'Sarah', color: '#9333EA', model: 'Audi A3' },
-  { name: 'Ben', color: '#0891B2', model: 'Ford Focus ST' },
-  { name: 'Anna', color: '#DB2777', model: 'Fiat 500' },
-];
-const LAG_DRIVER = { name: 'Lea', color: '#F59E0B', model: 'VW Polo' };
-
+// Standardwerte stehen in options.ts (parseOptions)
 const { values: args } = parseArgs({
   options: {
     code: { type: 'string' },
-    vehicles: { type: 'string', default: '4' },
-    speed: { type: 'string', default: '80' },
-    spacing: { type: 'string', default: '250' },
-    hold: { type: 'string', default: '60' },
+    vehicles: { type: 'string' },
+    speed: { type: 'string' },
+    spacing: { type: 'string' },
+    hold: { type: 'string' },
     leave: { type: 'boolean', default: false },
     drivers: { type: 'string' },
   },
@@ -46,33 +40,17 @@ if (!url || !key || !args.code) {
   process.exit(1);
 }
 
-const CUSTOM_COLORS = ['#DC2626', '#16A34A', '#9333EA', '#0891B2', '#DB2777', '#F59E0B', '#4F46E5', '#65A30D'];
-
-/** --drivers "Julian=BMW M2,Maxi=Lexus IS200" → eigene Fahrer statt der Standardbesetzung */
-function parseDrivers(spec: string) {
-  return spec
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry, i) => {
-      const [name, model] = entry.split('=').map((s) => s.trim());
-      return { name, color: CUSTOM_COLORS[i % CUSTOM_COLORS.length], model: model || null };
-    });
-}
-
-const speedMps = Number(args.speed) / 3.6;
-const holdMs = Number(args.hold) * 1000;
-const profiles: { name: string; color: string; model: string | null }[] = args.drivers
-  ? parseDrivers(args.drivers)
-  : [...DRIVERS.slice(0, Math.min(DRIVERS.length + 1, Math.max(1, Number(args.vehicles))) - 1), LAG_DRIVER];
-if (profiles.length === 0 || profiles.some((p) => !p.name)) {
-  console.error('--drivers erwartet z. B. "Julian=BMW M2,Maxi=Lexus IS200"');
+const parsed = parseOptions(args);
+if (!parsed.ok) {
+  console.error(parsed.error);
   process.exit(1);
 }
+const { speedKmh, speedMps, holdS, spacingM, profiles } = parsed.options;
+const holdMs = holdS * 1000;
 /** Das letzte Fahrzeug ist das, das mit [l] an der Ampel zurückfällt */
 const lagDriver = profiles[profiles.length - 1];
 
-type Driver = (typeof profiles)[number] & { client: SupabaseClient; userId: string; channel?: RealtimeChannel };
+type Driver = DriverProfile & { client: SupabaseClient; userId: string; channel?: RealtimeChannel };
 
 const savedSessions: Record<string, string> = existsSync(SESSIONS_FILE) ? JSON.parse(readFileSync(SESSIONS_FILE, 'utf8')) : {};
 const saveSession = (name: string, refreshToken: string | undefined) => {
@@ -81,7 +59,7 @@ const saveSession = (name: string, refreshToken: string | undefined) => {
   writeFileSync(SESSIONS_FILE, JSON.stringify(savedSessions, null, 2));
 };
 
-async function login(profile: (typeof profiles)[number]): Promise<Driver> {
+async function login(profile: DriverProfile): Promise<Driver> {
   const client = createClient(url!, key!, { auth: { persistSession: false, autoRefreshToken: true } });
   client.auth.onAuthStateChange((_event, session) => saveSession(profile.name, session?.refresh_token));
 
@@ -127,20 +105,7 @@ async function loadConvoy(client: SupabaseClient, convoyId: string): Promise<{ c
 }
 
 function subscribe(driver: Driver, convoyId: string): Promise<RealtimeChannel> {
-  return new Promise(async (resolve, reject) => {
-    await driver.client.realtime.setAuth();
-    const channel = driver.client.channel(`convoy:${convoyId}`, { config: { private: true } });
-    const timeout = setTimeout(() => reject(new Error(`Kanal-Timeout für ${driver.name}`)), 15_000);
-    channel.subscribe((state, err) => {
-      if (state === 'SUBSCRIBED') {
-        clearTimeout(timeout);
-        resolve(channel);
-      } else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
-        clearTimeout(timeout);
-        reject(new Error(`Kanal für ${driver.name}: ${state} ${err?.message ?? ''}`));
-      }
-    });
-  });
+  return subscribePrivateChannel(driver.client, `convoy:${convoyId}`, driver.name);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -174,7 +139,7 @@ async function main() {
   let line = state.line;
   let routeLength = polylineLengthMeters(line);
   let routeVersion = state.convoy.route_updated_at;
-  let fleet: SimVehicle[] = createFleet(profiles.map((p) => p.name), Number(args.spacing), speedMps);
+  let fleet: SimVehicle[] = createFleet(profiles.map((p) => p.name), spacingM, speedMps);
   let paused = false;
   let lastTick = Date.now();
   let lastPersist = 0;
@@ -182,8 +147,8 @@ async function main() {
   let tick = 0;
   let stopping = false;
 
-  console.log(`🚦 Fahrt läuft! Route ${km(routeLength)}, ${args.speed} km/h.`);
-  console.log(`   Tasten: [l] ${lagDriver.name} hält ${args.hold} s an der Ampel · [c] ${lagDriver.name} holt auf · [p] Pause · [q] Beenden`);
+  console.log(`🚦 Fahrt läuft! Route ${km(routeLength)}, ${speedKmh} km/h.`);
+  console.log(`   Tasten: [l] ${lagDriver.name} hält ${holdS} s an der Ampel · [c] ${lagDriver.name} holt auf · [p] Pause · [q] Beenden`);
 
   const lagIndex = fleet.length - 1;
   const shutdown = async () => {
@@ -204,7 +169,7 @@ async function main() {
       const keyPressed = input.toLowerCase();
       if (keyPressed === 'l') {
         fleet[lagIndex] = { ...fleet[lagIndex], holdUntil: Date.now() + holdMs, catchUpUntil: 0 };
-        console.log(`🔴 ${lagDriver.name} steht an der Ampel (${args.hold} s) …`);
+        console.log(`🔴 ${lagDriver.name} steht an der Ampel (${holdS} s) …`);
       } else if (keyPressed === 'c') {
         fleet[lagIndex] = { ...fleet[lagIndex], holdUntil: 0, catchUpUntil: Date.now() + 180_000 };
         console.log(`🟢 ${lagDriver.name} holt auf …`);

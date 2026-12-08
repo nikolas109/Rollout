@@ -44,6 +44,15 @@ export async function watchOwnPosition(onPosition: (p: OwnPosition) => void): Pr
   return { problem: 'unavailable' };
 }
 
+/** Ist die Standortberechtigung (Vordergrund) inzwischen erteilt? Fragt nicht nach, zeigt also keinen Dialog. */
+export async function hasLocationPermission(): Promise<boolean> {
+  try {
+    return (await Location.getForegroundPermissionsAsync()).status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Einmalige Standortabfrage, z. B. als Treffpunkt im Assistenten (Issue #5).
  * ask = false fragt nicht nach der Berechtigung, sondern nutzt sie nur, wenn sie schon erteilt ist.
