@@ -1,14 +1,23 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState, type NativeEventSubscription } from 'react-native';
+import type { ExitReason } from '@/domain/convoyExit';
 import type { DemoMode } from '@/domain/demoDrive';
 import { fromLngLat, type LatLng } from '@/domain/geo';
-import type { Role } from '@/domain/permissions';
+import type { Permission, PermissionContext, StoredRole } from '@/domain/permissions';
 import { QUICK_STATUS, VEHICLE_TAG, type QuickStatus } from '@/domain/quickStatus';
+import { prepareTopic, releaseChannel } from '@/lib/realtime';
 import { errorMessage, supabase } from '@/lib/supabase';
 import type { ConvoyEvent, LivePosition, Member } from '@/lib/types';
 import { fetchConvoyBundle, fetchPositions, upsertPosition, type ConvoyBundle } from '@/services/convoyService';
 import { startDemoDrive, type DemoDriver } from '@/services/demoDriveService';
-import { watchOwnPosition, type LocationProblem, type LocationWatch, type OwnPosition } from '@/services/locationService';
+import {
+  hasLocationPermission,
+  watchOwnPosition,
+  type LocationProblem,
+  type LocationWatch,
+  type OwnPosition,
+} from '@/services/locationService';
 
 /** Broadcast alle 2–3 s, DB-Upsert alle 20–30 s (KONZEPT_V2.md 7.1) */
 export const BROADCAST_INTERVAL_MS = 2500;
@@ -31,7 +40,14 @@ type ConvoyContextValue = {
   loading: boolean;
   error: string | null;
   bundle: ConvoyBundle | null;
-  myRole: Role | null;
+  /** Gespeicherte Rolle (owner/member); die Anzeigerolle liefert displayRole(myContext) */
+  myRole: StoredRole | null;
+  /** Eigene Einzelrechte (beim Ersteller leer – er hat implizit alle) */
+  myPermissions: Permission[];
+  /** Rolle und Rechte für can(), displayRole() usw. */
+  myContext: PermissionContext;
+  /** Einzelrechte einer beliebigen Person der Kolonne */
+  permissionsOf: (userId: string) => Permission[];
   myMember: Member | null;
   membersById: Record<string, Member>;
   /** Live-Positionen aller Mitglieder inklusive der eigenen (ohne pausierte Freigaben) */
@@ -41,22 +57,30 @@ type ConvoyContextValue = {
   /** Verbindung des Realtime-Kanals (NFA-05) */
   connection: Connection;
   demo: DemoControls;
-  /** Die eigene Person wurde entfernt (US-MO-03) */
+  /** Die eigene Person hat keinen Zugriff mehr auf die Kolonne (entfernt, gelöscht, anderswo verlassen, US-MO-03) */
   removed: boolean;
   banner: Banner | null;
   dismissBanner: () => void;
   showBanner: (text: string, tone?: Banner['tone']) => void;
-  /** Vor eigenem Verlassen/Löschen aufrufen, damit kein "Du wurdest entfernt"-Hinweis erscheint */
-  expectExit: () => void;
-  reload: () => Promise<void>;
+  /** Vor eigenem Verlassen/Löschen aufrufen, damit kein Hinweis erscheint; expectExit(false), wenn es scheitert */
+  expectExit: (expected?: boolean) => void;
+  /** Liefert true, wenn danach ein Stand angezeigt wird, der nach dem Aufruf geladen wurde; sonst false */
+  reload: () => Promise<boolean | void>;
+};
+
+/** Austritt aus der Kolonne (getrennt vom Hauptkontext; genutzt von ExitWatcher) */
+type ConvoyExitValue = {
+  /** Grund, warum man keinen Zugriff mehr hat; null, solange man Mitglied ist */
+  exitReason: ExitReason | null;
+  /** Meldet einen Austritt (z. B. persönlicher Hinweis vom Server); ignoriert, wenn er selbst ausgelöst wurde */
+  reportExit: (reason: ExitReason) => void;
 };
 
 const ConvoyContext = createContext<ConvoyContextValue | null>(null);
+const ConvoyExitContext = createContext<ConvoyExitValue | null>(null);
 
 const NO_POSITIONS: Record<string, LivePosition> = {};
-
-/** Laufende Kanal-Abmeldungen je Topic – überdauern Effekt-Neustarts und Provider-Remounts. */
-const pendingRemovals = new Map<string, Promise<unknown>>();
+const NO_PERMISSIONS: Permission[] = [];
 
 type PositionPayload = { user_id: string; lat: number; lng: number; heading?: number | null; speed?: number | null };
 
@@ -65,27 +89,49 @@ function isPositionPayload(value: unknown): value is PositionPayload {
   return !!p && typeof p.user_id === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 }
 
-function bannerForEvent(event: ConvoyEvent, userId: string): Omit<Banner, 'id'> | null {
+/**
+ * Banner zu einem Event der Kolonne. bannedName liefert Namen aus der Sperrliste (nur beim Ersteller gefüllt):
+ * member_unbanned enthält keinen Namen, weil alle Mitglieder das Event lesen, die Sperrliste aber nur der Ersteller.
+ */
+export function bannerForEvent(
+  event: ConvoyEvent,
+  userId: string,
+  bannedName?: (userId: string) => string | undefined,
+): Omit<Banner, 'id'> | null {
   const name = typeof event.payload.display_name === 'string' ? event.payload.display_name : 'Jemand';
   const byMe = event.created_by === userId;
   switch (event.type) {
     case 'route_changed':
       return byMe ? { text: 'Route gespeichert und an alle verteilt.', tone: 'success' } : { text: `⚠ Route geändert von ${name}`, tone: 'warning' };
-    case 'role_changed':
+    case 'permission_changed': {
       if (event.payload.user_id !== userId) return null;
-      return event.payload.role === 'moderator'
-        ? { text: '🛡️ Du bist jetzt Moderator.', tone: 'success' }
-        : { text: 'Deine Moderatorrechte wurden entzogen.', tone: 'info' };
+      const granted = event.payload.granted === true;
+      const remaining = typeof event.payload.remaining === 'number' ? event.payload.remaining : 0;
+      if (!granted && remaining === 0) return { text: 'Du hast keine Moderationsrechte mehr.', tone: 'info' };
+      return { text: '🛡️ Deine Berechtigungen wurden geändert.', tone: granted ? 'success' : 'info' };
+    }
     case 'member_joined':
       return byMe ? null : { text: `${name} ist der Kolonne beigetreten.`, tone: 'info' };
     case 'member_left':
       return byMe ? null : { text: `${name} hat die Kolonne verlassen.`, tone: 'info' };
     case 'member_removed':
       return { text: `${name} wurde aus der Kolonne entfernt.`, tone: 'info' };
+    case 'member_unbanned': {
+      if (!byMe) return null;
+      const unbannedId = typeof event.payload.user_id === 'string' ? event.payload.user_id : null;
+      const unbanned =
+        (unbannedId ? bannedName?.(unbannedId) : undefined) ??
+        (typeof event.payload.display_name === 'string' ? event.payload.display_name : null);
+      return unbanned
+        ? { text: `Sperre für ${unbanned} aufgehoben. ${unbanned} kann wieder beitreten.`, tone: 'success' }
+        : { text: 'Sperre aufgehoben. Die Person kann wieder beitreten.', tone: 'success' };
+    }
     case 'status':
-      return event.payload.status === 'active'
-        ? { text: '🚦 Die Fahrt hat begonnen – dein Standort wird jetzt geteilt.', tone: 'success' }
-        : { text: '🏁 Die Fahrt wurde beendet. Standortfreigabe ist aus.', tone: 'info' };
+      if (event.payload.status === 'active') return { text: '🚦 Die Fahrt hat begonnen – dein Standort wird jetzt geteilt.', tone: 'success' };
+      if (event.payload.status === 'planned') {
+        return byMe ? { text: 'Neue Fahrt geplant.', tone: 'success' } : { text: `🗺️ Neue Fahrt geplant von ${name}`, tone: 'info' };
+      }
+      return { text: '🏁 Die Fahrt wurde beendet. Standortfreigabe ist aus.', tone: 'info' };
     case 'quick_status': {
       if (byMe) return null;
       const status = QUICK_STATUS[event.payload.status as QuickStatus];
@@ -113,7 +159,8 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   const [positions, setPositions] = useState<Record<string, LivePosition>>({});
   const [ownPosition, setOwnPosition] = useState<OwnPosition | null>(null);
   const [locationProblem, setLocationProblem] = useState<LocationProblem | null>(null);
-  const [removed, setRemoved] = useState(false);
+  const [exitReason, setExitReason] = useState<ExitReason | null>(null);
+  const removed = exitReason !== null;
   const [banner, setBanner] = useState<Banner | null>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
   const [demoMode, setDemoMode] = useState<DemoMode | null>(null);
@@ -129,9 +176,21 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitExpectedRef = useRef(false);
-  const expectExit = useCallback(() => {
-    exitExpectedRef.current = true;
+  // Namen gesperrter Personen bleiben nach dem Aufheben bekannt, damit das Banner zu member_unbanned sie nennen kann
+  // (das Neuladen nach dem Event entfernt den Eintrag aus bundle.bans)
+  const bannedNamesRef = useRef(new Map<string, string>());
+  const expectExit = useCallback((expected = true) => {
+    exitExpectedRef.current = expected;
   }, []);
+  const reportExit = useCallback((reason: ExitReason) => {
+    if (exitExpectedRef.current) return;
+    setExitReason((prev) => prev ?? reason);
+  }, []);
+  // Reihenfolge-Schutz beim Neuladen (direktes reload() und entprelltes Neuladen laufen parallel)
+  const requestSeqRef = useRef(0);
+  const appliedSeqRef = useRef(0);
+  const appliedOkRef = useRef(false);
+  const hadBundleRef = useRef(false);
 
   const status = bundle?.convoy.status ?? null;
   const membersById = useMemo(
@@ -143,6 +202,11 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   }, [membersById]);
   const myMember = membersById[userId] ?? null;
   const myRole = myMember?.role ?? null;
+  // Rechte kommen mit dem Bundle; Änderungen (permission_changed, owner_transferred) laden es über convoy_events neu
+  const permissionsByUser = bundle?.permissions;
+  const permissionsOf = useCallback((id: string) => permissionsByUser?.[id] ?? NO_PERMISSIONS, [permissionsByUser]);
+  const myPermissions = permissionsOf(userId);
+  const myContext = useMemo<PermissionContext>(() => ({ role: myRole, permissions: myPermissions }), [myRole, myPermissions]);
   const myPaused = !!myMember?.sharing_paused;
 
   // Hauptroute für den Demo-Modus; ohne berechnete Route entlang der Wegpunkte
@@ -160,18 +224,37 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   useEffect(() => {
     demoModeRef.current = demoMode;
   }, [demoMode]);
+  useEffect(() => {
+    for (const ban of bundle?.bans ?? []) bannedNamesRef.current.set(ban.user_id, ban.display_name);
+  }, [bundle?.bans]);
 
-  const reload = useCallback(
-    () =>
-      fetchConvoyBundle(convoyId)
-        .then((next) => {
+  const reload = useCallback((): Promise<boolean> => {
+    const seq = ++requestSeqRef.current;
+    return fetchConvoyBundle(convoyId)
+      .then((next) => {
+        // Eine ältere Antwort überschreibt nie einen neueren, bereits übernommenen Stand
+        if (seq < appliedSeqRef.current) return appliedOkRef.current;
+        appliedSeqRef.current = seq;
+        appliedOkRef.current = !!next;
+        if (next) {
+          hadBundleRef.current = true;
           setBundle(next);
-          setError(next ? null : 'Diese Kolonne gibt es nicht mehr oder du bist kein Mitglied.');
-        })
-        .catch((e) => setError(errorMessage(e)))
-        .finally(() => setLoading(false)),
-    [convoyId],
-  );
+          setError(null);
+          return true;
+        }
+        setError('Diese Kolonne gibt es nicht mehr oder du bist kein Mitglied.');
+        // War die Kolonne schon geladen, ist man inzwischen draußen (z. B. offline entfernt, Hinweis verpasst).
+        // Der letzte Stand bleibt stehen; alle Screens verlassen die Kolonne über exitReason (ExitWatcher).
+        if (hadBundleRef.current) reportExit('unavailable');
+        else setBundle(null);
+        return false;
+      })
+      .catch((e) => {
+        if (seq > appliedSeqRef.current) setError(errorMessage(e));
+        return false;
+      })
+      .finally(() => setLoading(false));
+  }, [convoyId, reportExit]);
 
   const scheduleReload = useCallback(() => {
     if (reloadTimer.current) clearTimeout(reloadTimer.current);
@@ -202,12 +285,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
     const topic = `convoy:${convoyId}`;
 
     const setup = async () => {
-      // supabase.channel() liefert einen noch nicht vollständig entfernten Kanal mit gleichem Topic zurück –
-      // daher erst auf das Ende des vorherigen Abmeldens warten.
-      await pendingRemovals.get(topic);
-      const leftover = supabase.getChannels().find((c) => c.topic === `realtime:${topic}`);
-      if (leftover) await supabase.removeChannel(leftover);
-      await supabase.realtime.setAuth();
+      await prepareTopic(topic);
       if (disposed) return;
       setConnection('connecting');
 
@@ -231,17 +309,18 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
         .on('postgres_changes', { event: '*', schema: 'public', table: 'convoys', filter: `id=eq.${convoyId}` }, scheduleReload)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'convoy_members', filter: `convoy_id=eq.${convoyId}` }, scheduleReload)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'convoy_members', filter: `convoy_id=eq.${convoyId}` }, scheduleReload)
-        // DELETE-Events lassen sich nicht filtern und enthalten nur den Primärschlüssel
-        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'convoy_members' }, ({ old }) => {
-          const row = old as { convoy_id?: string; user_id?: string };
-          if (row.convoy_id !== convoyId) return;
-          if (row.user_id === userId) {
-            if (!exitExpectedRef.current) setRemoved(true);
-            return;
-          }
-          const goneId = row.user_id;
-          if (goneId) {
+        // Kein DELETE-Abo auf convoy_members: DELETE-Events lassen sich nicht filtern, jede App sähe alle Austritte.
+        // Andere Austritte kommen über convoy_events, der eigene über den persönlichen Kanal (exitNoticeService)
+        // bzw. über das Neuladen (reload findet die Kolonne nicht mehr).
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'waypoints', filter: `convoy_id=eq.${convoyId}` }, scheduleReload)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'convoy_events', filter: `convoy_id=eq.${convoyId}` }, ({ new: row }) => {
+          const event = row as ConvoyEvent;
+          const info = bannerForEvent(event, userId, (id) => bannedNamesRef.current.get(id));
+          if (info) showBanner(info.text, info.tone);
+          const goneId = event.payload?.user_id;
+          if ((event.type === 'member_left' || event.type === 'member_removed') && typeof goneId === 'string') {
             setPositions((prev) => {
+              if (!prev[goneId]) return prev;
               const next = { ...prev };
               delete next[goneId];
               return next;
@@ -249,18 +328,14 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
           }
           scheduleReload();
         })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'waypoints', filter: `convoy_id=eq.${convoyId}` }, scheduleReload)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'convoy_events', filter: `convoy_id=eq.${convoyId}` }, ({ new: row }) => {
-          const info = bannerForEvent(row as ConvoyEvent, userId);
-          if (info) showBanner(info.text, info.tone);
-          scheduleReload();
-        })
         .subscribe((state, err) => {
           if (disposed) return;
           channelReadyRef.current = state === 'SUBSCRIBED';
           // realtime-js verbindet sich nach Abbrüchen selbst neu und meldet dann wieder SUBSCRIBED
           setConnection(state === 'SUBSCRIBED' ? 'online' : 'offline');
-          if (state === 'SUBSCRIBED') scheduleReload(); // verpasste Änderungen nach (Re-)Connect nachladen (NFA-05)
+          // Verpasste Änderungen nach (Re-)Connect nachladen (NFA-05). Bei CHANNEL_ERROR ebenfalls: Lehnt der Server
+          // den Beitritt ab, weil man kein Mitglied mehr ist, erkennt das Neuladen den Austritt.
+          if (state === 'SUBSCRIBED' || state === 'CHANNEL_ERROR') scheduleReload();
           if (err) console.warn('Realtime:', state, err.message);
         });
       channelRef.current = created;
@@ -274,13 +349,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       disposed = true;
       channelReadyRef.current = false;
       channelRef.current = null;
-      if (channel) {
-        const removal = supabase.removeChannel(channel).catch(() => undefined);
-        pendingRemovals.set(topic, removal);
-        removal.finally(() => {
-          if (pendingRemovals.get(topic) === removal) pendingRemovals.delete(topic);
-        });
-      }
+      if (channel) releaseChannel(topic, channel);
     };
     // myPaused: Senderechte werden beim Kanalbeitritt gecacht, daher nach Pausieren/Fortsetzen neu beitreten
   }, [convoyId, userId, status, removed, myPaused, scheduleReload, showBanner]);
@@ -308,6 +377,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
     if (!sharing) return;
     let watch: LocationWatch | null = null;
     let stopped = false;
+    let appStateSubscription: NativeEventSubscription | null = null;
     let lastPersist = 0;
 
     const persist = () => {
@@ -337,16 +407,43 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
         initialMode: demoModeRef.current ?? 'follow',
       });
     } else {
-      watchOwnPosition(onPosition)
-        .then((result) => {
-          if (stopped) result.watch?.stop();
-          else watch = result.watch ?? null;
-          setLocationProblem(result.problem ?? null);
-        })
-        .catch((e) => {
-          console.warn('Standort nicht verfügbar', errorMessage(e));
-          setLocationProblem('unavailable');
-        });
+      let starting = false;
+      let problem: LocationProblem | null = null;
+      const startWatch = () => {
+        starting = true;
+        watchOwnPosition(onPosition)
+          .then((result) => {
+            if (stopped) {
+              result.watch?.stop();
+              return;
+            }
+            watch = result.watch ?? null;
+            problem = result.problem ?? null;
+            setLocationProblem(problem);
+          })
+          .catch((e) => {
+            console.warn('Standort nicht verfügbar', errorMessage(e));
+            problem = 'unavailable';
+            setLocationProblem(problem);
+          })
+          .finally(() => {
+            starting = false;
+          });
+      };
+      // Nach „Standort erlauben“ in den Systemeinstellungen (oder GPS einschalten) beim Zurückkehren in die App
+      // erneut versuchen. Bei fehlender Berechtigung nur, wenn sie inzwischen erteilt ist – sonst erschiene
+      // bei jedem Wechsel in die App wieder der Systemdialog.
+      appStateSubscription = AppState.addEventListener('change', (next) => {
+        if (next !== 'active' || stopped || watch || starting || !problem) return;
+        if (problem === 'permission') {
+          hasLocationPermission().then((granted) => {
+            if (granted && !stopped && !watch && !starting) startWatch();
+          });
+        } else {
+          startWatch();
+        }
+      });
+      startWatch();
     }
 
     const broadcastTimer = setInterval(() => {
@@ -360,6 +457,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
     return () => {
       stopped = true;
       ownPositionRef.current = null;
+      appStateSubscription?.remove();
       watch?.stop();
       demoDriverRef.current?.stop();
       demoDriverRef.current = null;
@@ -408,6 +506,9 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       error,
       bundle,
       myRole,
+      myPermissions,
+      myContext,
+      permissionsOf,
       myMember,
       membersById,
       positions: visiblePositions,
@@ -428,6 +529,9 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       error,
       bundle,
       myRole,
+      myPermissions,
+      myContext,
+      permissionsOf,
       myMember,
       membersById,
       visiblePositions,
@@ -446,11 +550,23 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
     ],
   );
 
-  return <ConvoyContext.Provider value={value}>{children}</ConvoyContext.Provider>;
+  const exitValue = useMemo<ConvoyExitValue>(() => ({ exitReason, reportExit }), [exitReason, reportExit]);
+
+  return (
+    <ConvoyContext.Provider value={value}>
+      <ConvoyExitContext.Provider value={exitValue}>{children}</ConvoyExitContext.Provider>
+    </ConvoyContext.Provider>
+  );
 }
 
 export function useConvoy(): ConvoyContextValue {
   const value = useContext(ConvoyContext);
   if (!value) throw new Error('useConvoy muss innerhalb von <ConvoyProvider> verwendet werden.');
+  return value;
+}
+
+export function useConvoyExit(): ConvoyExitValue {
+  const value = useContext(ConvoyExitContext);
+  if (!value) throw new Error('useConvoyExit muss innerhalb von <ConvoyProvider> verwendet werden.');
   return value;
 }

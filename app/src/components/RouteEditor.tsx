@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, Polyline, type MapPressEvent } from 'react-native-maps';
 import { formatDistance, formatDuration } from '@/domain/format';
-import { fromLngLat, regionForPoints, type LatLng } from '@/domain/geo';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { DEFAULT_REGION, fromLngLat, regionCenter, regionForPoints, type LatLng } from '@/domain/geo';
+import { useMapScheme } from '@/hooks/useMapScheme';
+import { mapSchemeProps } from '@/lib/mapStyle';
+import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
+import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import type { RouteResult, Waypoint, WaypointType } from '@/lib/types';
+import { DebugTag } from '@/lib/debug';
 import { calculateRoute, type PlaceSuggestion } from '@/services/routingService';
 import { Button } from './Button';
 import { PlaceSearch } from './PlaceSearch';
 import { ErrorText } from './ui';
 
-const DEFAULT_REGION = { latitude: 50.45, longitude: 6.95, latitudeDelta: 0.8, longitudeDelta: 0.8 };
 
 const MODES: { type: WaypointType; label: string; icon: string }[] = [
   { type: 'destination', label: 'Ziel', icon: '🏁' },
@@ -37,6 +40,8 @@ export function RouteEditor({
   onSubmit: (waypoints: Waypoint[], route: RouteResult | null) => Promise<void>;
   validate?: () => string | null;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   const [meetup, setMeetup] = useState<Waypoint | null>(initial.find((w) => w.type === 'meetup') ?? null);
   const [stops, setStops] = useState<Waypoint[]>(initial.filter((w) => w.type === 'stop'));
   const [destination, setDestination] = useState<Waypoint | null>(initial.find((w) => w.type === 'destination') ?? null);
@@ -51,6 +56,7 @@ export function RouteEditor({
   const points = useMemo(() => ordered(meetup, stops, destination), [meetup, stops, destination]);
   const coordinateKey = points.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
   const initialRegion = useMemo(() => regionForPoints(initial) ?? DEFAULT_REGION, [initial]);
+  const mapScheme = useMapScheme(regionCenter(initialRegion));
   const hasRoute = points.length >= 2;
   const route = hasRoute && routeState?.key === coordinateKey ? routeState.route : null;
   const routing = hasRoute && !route;
@@ -150,6 +156,7 @@ export function RouteEditor({
             <Text style={[styles.modeText, mode === m.type && styles.modeTextActive]}>
               {m.icon} {m.label}
             </Text>
+            <DebugTag label={`Modus ${m.label}`} />
           </Pressable>
         ))}
       </View>
@@ -167,21 +174,25 @@ export function RouteEditor({
           onRegionChangeComplete={(region) => {
             mapCenter.current = { lat: region.latitude, lng: region.longitude };
           }}
-          userInterfaceStyle="dark"
+          {...mapSchemeProps(mapScheme)}
           toolbarEnabled={false}
         >
-          {routeLine.length >= 2 ? <Polyline coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))} strokeColor={colors.mainRoute} strokeWidth={5} /> : null}
-          {points.map((p, index) => (
-            <Marker
-              key={`${p.type}-${index}`}
-              coordinate={{ latitude: p.lat, longitude: p.lng }}
-              title={p.label}
-              draggable
-              onDragEnd={(e) => updatePoint(index, { lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })}
-            >
-              <Text style={styles.markerIcon}>{WAYPOINT_ICON[p.type]}</Text>
-            </Marker>
-          ))}
+          <MapThemeScope scheme={mapScheme}>
+            {routeLine.length >= 2 ? (
+              <Polyline coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))} strokeColor={palettes[mapScheme].mainRoute} strokeWidth={5} />
+            ) : null}
+            {points.map((p, index) => (
+              <Marker
+                key={`${p.type}-${index}`}
+                coordinate={{ latitude: p.lat, longitude: p.lng }}
+                title={p.label}
+                draggable
+                onDragEnd={(e) => updatePoint(index, { lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude })}
+              >
+                <Text style={styles.markerIcon}>{WAYPOINT_ICON[p.type]}</Text>
+              </Marker>
+            ))}
+          </MapThemeScope>
         </MapView>
         {routing ? <ActivityIndicator style={styles.spinner} color={colors.text} /> : null}
       </View>
@@ -206,6 +217,7 @@ export function RouteEditor({
           />
           <Pressable accessibilityRole="button" accessibilityLabel={`${p.label} entfernen`} onPress={() => removePoint(index)} style={styles.removeButton}>
             <Text style={styles.removeText}>✕</Text>
+            <DebugTag label={`${p.label} entfernen`} />
           </Pressable>
         </View>
       ))}
@@ -216,39 +228,41 @@ export function RouteEditor({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: spacing.sm },
-  modes: { flexDirection: 'row', gap: spacing.sm },
-  mode: {
-    flex: 1,
-    minHeight: MIN_TOUCH,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  modeText: { color: colors.textMuted, fontWeight: '600' },
-  modeTextActive: { color: '#FFFFFF' },
-  hint: { color: colors.textMuted, fontSize: 13 },
-  mapWrapper: { height: 320, borderRadius: 16, overflow: 'hidden' },
-  map: { flex: 1 },
-  spinner: { position: 'absolute', top: 12, right: 12 },
-  markerIcon: { fontSize: 28 },
-  summary: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  pointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  pointIcon: { fontSize: 22, width: 30, textAlign: 'center' },
-  pointInput: {
-    flex: 1,
-    minHeight: MIN_TOUCH,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    fontSize: 16,
-  },
-  removeButton: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
-  removeText: { color: colors.textMuted, fontSize: 20 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    container: { gap: spacing.sm },
+    modes: { flexDirection: 'row', gap: spacing.sm },
+    mode: {
+      flex: 1,
+      minHeight: MIN_TOUCH,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    modeText: { color: colors.textMuted, fontFamily: fonts.semibold },
+    modeTextActive: { color: colors.primaryText },
+    hint: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular },
+    mapWrapper: { height: 320, borderRadius: 16, overflow: 'hidden' },
+    map: { flex: 1 },
+    spinner: { position: 'absolute', top: 12, right: 12 },
+    markerIcon: { fontSize: 28 },
+    summary: { color: colors.text, fontSize: 15, fontFamily: fonts.semibold },
+    pointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    pointIcon: { fontSize: 22, width: 30, textAlign: 'center' },
+    pointInput: {
+      flex: 1,
+      minHeight: MIN_TOUCH,
+      backgroundColor: colors.surface,
+      color: colors.text,
+      borderRadius: 12,
+      paddingHorizontal: spacing.md,
+      fontSize: 16,
+      fontFamily: fonts.regular,
+    },
+    removeButton: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+    removeText: { color: colors.textMuted, fontSize: 20 },
+  });

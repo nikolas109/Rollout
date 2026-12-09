@@ -100,16 +100,41 @@ export function bearingDegrees(a: LatLng, b: LatLng): number {
 /** Kartenausschnitt, der alle Punkte enthält (mit Rand). */
 export function regionForPoints(points: LatLng[], paddingFactor = 1.4) {
   if (points.length === 0) return null;
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLng = Math.min(...lngs);
-  const maxLng = Math.max(...lngs);
+  // Schleife statt Math.min(...array): Spread überschreitet bei sehr langen Routen das Argument-Limit (Stack-Überlauf)
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const { lat, lng } of points) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
   return {
     latitude: (minLat + maxLat) / 2,
     longitude: (minLng + maxLng) / 2,
     latitudeDelta: Math.max(0.01, (maxLat - minLat) * paddingFactor),
     longitudeDelta: Math.max(0.01, (maxLng - minLng) * paddingFactor),
   };
+}
+
+export type Region = { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
+
+/** Kartenausschnitt, wenn noch keine Punkte bekannt sind (Eifel/Rheinland) */
+export const DEFAULT_REGION: Region = { latitude: 50.45, longitude: 6.95, latitudeDelta: 0.8, longitudeDelta: 0.8 };
+
+/** Mittelpunkt eines Kartenausschnitts; ohne Ausschnitt der von DEFAULT_REGION */
+export function regionCenter(region: Region | null | undefined): LatLng {
+  const { latitude, longitude } = region ?? DEFAULT_REGION;
+  return { lat: latitude, lng: longitude };
+}
+
+/**
+ * Standort für den Sonnenstand einer Karte: (1) eigene Position, (2) Mittelpunkt der Punkte (Route, Wegpunkte,
+ * Positionen), (3) Mittelpunkt von DEFAULT_REGION.
+ */
+export function mapLocation(own: LatLng | null | undefined, points: LatLng[] = []): LatLng {
+  if (own) return { lat: own.lat, lng: own.lng };
+  return regionCenter(regionForPoints(points));
 }

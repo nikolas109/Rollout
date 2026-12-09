@@ -1,9 +1,10 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, BackHandler, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionMenu, type MenuAction } from '@/components/ActionMenu';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
@@ -12,7 +13,7 @@ import { QuickStatusBar } from '@/components/QuickStatusBar';
 import { RoleBadge, VehicleAvatar } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { formatAgo, formatDistance, formatDuration, isStale } from '@/domain/format';
-import { fromLngLat, haversineMeters, projectOntoPolyline, regionForPoints, type LatLng } from '@/domain/geo';
+import { fromLngLat, haversineMeters, mapLocation, projectOntoPolyline, regionForPoints, type LatLng } from '@/domain/geo';
 import {
   hasReachedTarget,
   nextStep,
@@ -20,31 +21,94 @@ import {
   shouldRecalculateRoute,
   type LastCalculation,
 } from '@/domain/navigation';
-import { can } from '@/domain/permissions';
-import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
-import { isAnnounceableStep, nextAnnouncement, stepKey } from '@/domain/speech';
+import { can, canManagePermissions, canModerate, displayRole } from '@/domain/permissions';
+import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG, type QuickStatus } from '@/domain/quickStatus';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
-import { DARK_MAP_STYLE } from '@/lib/mapStyle';
+import { useMapScheme } from '@/hooks/useMapScheme';
+import { STATUS_LABEL } from '@/lib/labels';
+import { mapSchemeProps } from '@/lib/mapStyle';
+import { goToOverview, useGoToLobby } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
+import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import type { RouteResult } from '@/lib/types';
+import { DebugMode, DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 import { calculateRoute, openInMapsApp } from '@/services/routingService';
-import { isSpeechMuted, say, setSpeechMuted } from '@/services/speechService';
 
 let safetyNoticeShown = false;
 
 const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
-function RoundButton({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
+type RoundButtonProps = { icon: string; label: string; onPress: () => void; active?: boolean };
+
+function RoundButton({ icon, label, onPress, active }: RoundButtonProps) {
+  const styles = useStyles(createStyles);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, pressed && { opacity: 0.7 }]}>
-      <Text style={styles.roundIcon}>{icon}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={active === undefined ? undefined : { expanded: active }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, active && styles.roundActive, pressed && { opacity: 0.7 }]}
+    >
+      <Text style={[styles.roundIcon, active && styles.roundIconActive]}>{icon}</Text>
+      <DebugTag label={label} />
     </Pressable>
   );
 }
+
+/** Inhalt eines Fahrzeug-Markers; Farben aus der Kartenpalette (MapThemeScope), nicht aus dem App-Theme (3.5) */
+function VehicleMarker({
+  name,
+  color,
+  isMe,
+  stale,
+  staleText,
+  detached,
+  quick,
+  tag,
+  demo,
+  isTarget,
+}: {
+  name: string;
+  color: string | undefined;
+  isMe: boolean;
+  stale: boolean;
+  staleText: string;
+  detached: boolean;
+  quick: QuickStatus | null;
+  tag: { icon: string; label: string } | null;
+  demo: boolean;
+  isTarget: boolean;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles(createMarkerStyles);
+  return (
+    <View style={styles.markerWrap}>
+      {quick ? <Text style={styles.quickBadge}>{QUICK_STATUS[quick].icon}</Text> : null}
+      <VehicleAvatar name={name} color={color ?? colors.primary} stale={stale} isMe={isMe} detached={detached} size={isMe ? 44 : 40} />
+      {tag ? <Text style={styles.tagLabel}>{`${tag.icon} ${tag.label}`}</Text> : null}
+      {isMe && demo ? <Text style={styles.demoLabel}>DEMO</Text> : null}
+      {stale ? <Text style={styles.staleLabel}>{staleText}</Text> : null}
+      {isTarget ? <Text style={styles.targetLabel}>Ziel</Text> : null}
+    </View>
+  );
+}
+
+const ROUND_SIZE = MIN_TOUCH + 4;
+const TOOLS_ANIMATION_MS = 220;
+
+/** Button des ausklappbaren Menüs: gleitet beim Öffnen unter dem ☰-Button hervor nach unten */
+function SlideIn({ progress, index, children }: { progress: Animated.Value; index: number; children: ReactNode }) {
+  const distance = (index + 1) * (ROUND_SIZE + spacing.sm);
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [-distance, 0] });
+  return <Animated.View style={{ opacity: progress, transform: [{ translateY }] }}>{children}</Animated.View>;
+}
+
+const DEMO_MODE_LABEL = { follow: 'Folgen', hold: 'Angehalten (Ampel)', catchUp: 'Aufholen' } as const;
 
 /** Live-Karte / Fahrmodus (FA-04, FA-05, FA-11, FA-12; Wireframe 8.3) */
 export default function LiveMap() {
@@ -53,7 +117,8 @@ export default function LiveMap() {
   const {
     bundle,
     convoyId,
-    myRole,
+    myContext,
+    permissionsOf,
     myMember,
     membersById,
     positions,
@@ -65,12 +130,16 @@ export default function LiveMap() {
     dismissBanner,
     showBanner,
   } = useConvoy();
-  // FA-11: Hinweis an das betroffene Mitglied und an den Ersteller
+  const goToLobby = useGoToLobby();
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
+  const focused = useIsFocused();
+  // FA-11: Hinweis an das betroffene Mitglied, an den Ersteller und an alle mit dem Recht „Fahrt starten und beenden“
+  // (sie entscheiden, ob die Gruppe wartet)
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
     if (userId && detachedIds.includes(userId)) {
       showBanner('⚠ Du hast den Anschluss verloren – „Route zur Gruppe“ hilft dir zurück.', 'warning');
-      say('Achtung, du hast den Anschluss an die Gruppe verloren.');
-    } else if (myRole === 'owner') {
+    } else if (can(myContext, 'startEnd')) {
       const names = detachedIds.map((id) => membersById[id]?.profile?.display_name ?? 'Jemand').join(', ');
       showBanner(`⚠ Abgerissen: ${names}. Soll die Gruppe warten?`, 'warning');
     }
@@ -83,10 +152,27 @@ export default function LiveMap() {
   const [showSafety, setShowSafety] = useState(!safetyNoticeShown);
   const [hideLocationHint, setHideLocationHint] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [muted, setMuted] = useState(isSpeechMuted);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const canEditRoute = can(myContext, 'editRoute');
+  // Bleibt während der Schließen-Animation gerendert
+  const [toolsVisible, setToolsVisible] = useState(false);
+  const [toolsProgress] = useState(() => new Animated.Value(0));
+  const toggleTools = useCallback(() => {
+    const open = !toolsOpen;
+    setToolsOpen(open);
+    if (open) setToolsVisible(true);
+    Animated.timing(toolsProgress, {
+      toValue: open ? 1 : 0,
+      duration: TOOLS_ANIMATION_MS,
+      easing: open ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished && !open) setToolsVisible(false);
+    });
+  }, [toolsOpen, toolsProgress]);
+  const insets = useSafeAreaInsets();
   const lastCalc = useRef<LastCalculation | null>(null);
   const calculating = useRef(false);
-  const announced = useRef(new Set<string>());
 
   const convoy = bundle?.convoy;
   const waypoints = bundle?.waypoints ?? [];
@@ -104,23 +190,34 @@ export default function LiveMap() {
 
   // Fahrt wurde beendet → zurück in die Lobby (Zusammenfassung)
   useEffect(() => {
-    if (convoy && convoy.status !== 'active') {
-      if (router.canGoBack()) router.back();
-      else router.replace(`/convoy/${convoyId}`);
-    }
-  }, [convoy, convoyId]);
+    if (convoy && convoy.status !== 'active') goToLobby();
+  }, [convoy, goToLobby]);
+
+  // Android-Zurück-Taste führt in die Lobby, statt nichts zu tun oder die App zu schließen (Issue #7).
+  // Die Fahrt läuft dort weiter.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        goToLobby();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [goToLobby]),
+  );
 
   const initialRegion = useMemo(
     () => regionForPoints([...routeLine, ...waypoints, ...Object.values(positions)]) ?? undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bundle?.convoy.id],
   );
+  // Kartenmodus nach Sonnenstand am eigenen Standort, sonst in der Mitte von Route, Wegpunkten und Positionen (3.4)
+  const mapScheme = useMapScheme(me ?? mapLocation(null, [...routeLine, ...waypoints, ...Object.values(positions)]));
+  const mapColors = palettes[mapScheme];
 
   const stopNavigation = useCallback(() => {
     setNavTargetId(null);
     setNavRoute(null);
     lastCalc.current = null;
-    announced.current.clear();
   }, []);
 
   const startNavigation = (targetId: string) => {
@@ -130,7 +227,6 @@ export default function LiveMap() {
     }
     setSelectedId(null);
     lastCalc.current = null;
-    announced.current.clear();
     setNavRoute(null);
     setNavTargetId(targetId);
   };
@@ -141,13 +237,12 @@ export default function LiveMap() {
     navInputs.current = { me, target, targetName: navTargetId ? nameOf(navTargetId) : '', route: navRoute };
   });
 
-  // Navigation zu beweglichem Ziel: Neuberechnung alle 30 s bzw. bei > 200 m Zielbewegung (US-MI-03),
-  // nächster Abbiegehinweis wird vorgelesen (6.3)
+  // Navigation zu beweglichem Ziel: Neuberechnung alle 30 s bzw. bei > 200 m Zielbewegung (US-MI-03)
   useEffect(() => {
     if (!navTargetId) return;
     let cancelled = false;
     const step = () => {
-      const { me: origin, target: current, targetName, route } = navInputs.current;
+      const { me: origin, target: current, targetName } = navInputs.current;
       if (!current) {
         showBanner(`${targetName} ist nicht mehr auf der Karte – Navigation beendet.`, 'info');
         stopNavigation();
@@ -157,34 +252,17 @@ export default function LiveMap() {
       const targetPos = { lat: current.lat, lng: current.lng };
       if (hasReachedTarget(origin, targetPos)) {
         showBanner(`✅ Du bist wieder bei ${targetName}!`, 'success');
-        say(`Du bist wieder bei ${targetName}.`);
         stopNavigation();
         return;
       }
 
-      if (route) {
-        const routeLinePoints = route.geometry.coordinates.map(fromLngLat);
-        const upcomingStep = nextStep(route.steps, routeLinePoints, origin);
-        if (upcomingStep && isAnnounceableStep(upcomingStep.step.type)) {
-          const key = stepKey(upcomingStep.step.instruction, upcomingStep.step.location);
-          const announcement = nextAnnouncement(key, upcomingStep.step.instruction, upcomingStep.distanceM, announced.current);
-          if (announcement) {
-            announced.current.add(announcement.key);
-            say(announcement.text);
-          }
-        }
-      }
-
       const now = Date.now();
       if (calculating.current || !shouldRecalculateRoute(lastCalc.current, now, targetPos, origin)) return;
-      const isFirst = lastCalc.current === null;
       calculating.current = true;
       lastCalc.current = { at: now, target: targetPos, origin };
       calculateRoute([origin, targetPos])
         .then((result) => {
-          if (cancelled) return;
-          setNavRoute(result);
-          if (isFirst) say(`Route zu ${targetName} gestartet.`);
+          if (!cancelled) setNavRoute(result);
         })
         .finally(() => {
           calculating.current = false;
@@ -264,11 +342,6 @@ export default function LiveMap() {
       ],
     );
 
-  const toggleMuted = () => {
-    setSpeechMuted(!muted);
-    setMuted(!muted);
-  };
-
   const menuActions: MenuAction[] = [
     paused
       ? { label: '▶ Standortfreigabe fortsetzen', onPress: togglePaused }
@@ -276,20 +349,25 @@ export default function LiveMap() {
     demo.mode
       ? { label: '🧪 Demo-Modus beenden', hint: 'Zurück zum echten GPS-Standort.', onPress: demo.stop }
       : { label: '🧪 Demo-Modus starten', hint: 'Simulierte eigene Fahrt für Präsentationen.', onPress: startDemo },
-    { label: muted ? '🔊 Sprachansagen einschalten' : '🔇 Sprachansagen ausschalten', onPress: toggleMuted },
-    ...(can(myRole, 'startEnd') ? [{ label: '🏁 Fahrt beenden', destructive: true, onPress: endRide }] : []),
+    {
+      label: '🏠 Zur Übersicht',
+      hint: 'Die Fahrt läuft weiter. Deinen Standort teilst du erst wieder, wenn du die Kolonne öffnest.',
+      onPress: goToOverview,
+    },
+    ...(can(myContext, 'startEnd') ? [{ label: '🏁 Fahrt beenden', destructive: true, onPress: endRide }] : []),
   ];
 
   if (!convoy || !userId) return <View style={styles.container} />;
 
   return (
     <View style={styles.container}>
+      {/* Kein Header auf der Karte: Statusleiste nach Kartenmodus (A5), nur solange die Karte vorne liegt */}
+      {focused ? <StatusBar style={mapScheme === 'dark' ? 'light' : 'dark'} /> : null}
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={initialRegion}
-        userInterfaceStyle="dark"
-        customMapStyle={Platform.OS === 'android' ? DARK_MAP_STYLE : undefined}
+        {...mapSchemeProps(mapScheme)}
         toolbarEnabled={false}
         showsCompass
         onPanDrag={() => {
@@ -297,63 +375,65 @@ export default function LiveMap() {
         }}
         onPress={() => setSelectedId(null)}
       >
-        {routeLine.length >= 2 ? <Polyline coordinates={routeLine.map(toCoord)} strokeColor={colors.mainRoute} strokeWidth={6} zIndex={1} /> : null}
-        {navLine.length >= 2 ? (
-          <Polyline coordinates={navLine.map(toCoord)} strokeColor={colors.navRoute} strokeWidth={7} zIndex={2} />
-        ) : null}
-        {waypoints.map((w, i) => (
-          <Marker key={`wp-${i}`} coordinate={toCoord(w)} title={w.label} zIndex={3}>
-            <Text style={styles.waypointIcon}>{WAYPOINT_ICON[w.type]}</Text>
-          </Marker>
-        ))}
-        {Object.values(positions).map((p) => {
-          const member = membersById[p.userId];
-          if (!member) return null;
-          const isMe = p.userId === userId;
-          const stale = !isMe && isStale(p.lastSeen, now);
-          const name = member.profile?.display_name ?? '?';
-          const quick = activeQuickStatus(member.quick_status, member.quick_status_at, now);
-          const tag = member.vehicle_tag ? VEHICLE_TAG[member.vehicle_tag] : null;
-          return (
-            <Marker
-              key={`${p.userId}-${navTargetId === p.userId ? 'target' : 'plain'}`}
-              coordinate={toCoord(p)}
-              anchor={{ x: 0.5, y: 0.5 }}
-              zIndex={isMe ? 10 : 5}
-              accessibilityLabel={[
-                name,
-                stale ? `Signal verloren ${formatAgo(p.lastSeen, now)}` : null,
-                quick ? QUICK_STATUS[quick].label : null,
-                tag ? `${tag.label}sfahrzeug` : null,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-              onPress={(e) => {
-                e.stopPropagation();
-                if (!isMe) setSelectedId(p.userId);
-              }}
-            >
-              <View style={styles.markerWrap}>
-                {quick ? <Text style={styles.quickBadge}>{QUICK_STATUS[quick].icon}</Text> : null}
-                <VehicleAvatar
-                  name={name}
-                  color={member.profile?.vehicle_color ?? colors.primary}
-                  stale={stale}
-                  isMe={isMe}
-                  detached={gapStates[p.userId]?.status === 'detached'}
-                  size={isMe ? 44 : 40}
-                />
-                {tag ? <Text style={styles.tagLabel}>{`${tag.icon} ${tag.label}`}</Text> : null}
-                {isMe && demo.mode ? <Text style={styles.demoLabel}>DEMO</Text> : null}
-                {stale ? <Text style={styles.staleLabel}>{formatAgo(p.lastSeen, now)}</Text> : null}
-                {navTargetId === p.userId ? <Text style={styles.targetLabel}>Ziel</Text> : null}
-              </View>
+        <MapThemeScope scheme={mapScheme}>
+          {routeLine.length >= 2 ? (
+            <Polyline coordinates={routeLine.map(toCoord)} strokeColor={mapColors.mainRoute} strokeWidth={6} zIndex={1} />
+          ) : null}
+          {navLine.length >= 2 ? (
+            <Polyline coordinates={navLine.map(toCoord)} strokeColor={mapColors.navRoute} strokeWidth={7} zIndex={2} />
+          ) : null}
+          {waypoints.map((w, i) => (
+            <Marker key={`wp-${i}`} coordinate={toCoord(w)} title={w.label} zIndex={3}>
+              <Text style={styles.waypointIcon}>{WAYPOINT_ICON[w.type]}</Text>
             </Marker>
-          );
-        })}
+          ))}
+          {Object.values(positions).map((p) => {
+            const member = membersById[p.userId];
+            if (!member) return null;
+            const isMe = p.userId === userId;
+            const stale = !isMe && isStale(p.lastSeen, now);
+            const name = member.profile?.display_name ?? '?';
+            const quick = activeQuickStatus(member.quick_status, member.quick_status_at, now);
+            const tag = member.vehicle_tag ? VEHICLE_TAG[member.vehicle_tag] : null;
+            return (
+              <Marker
+                key={`${p.userId}-${navTargetId === p.userId ? 'target' : 'plain'}`}
+                coordinate={toCoord(p)}
+                anchor={{ x: 0.5, y: 0.5 }}
+                zIndex={isMe ? 10 : 5}
+                accessibilityLabel={[
+                  name,
+                  stale ? `Signal verloren ${formatAgo(p.lastSeen, now)}` : null,
+                  quick ? QUICK_STATUS[quick].label : null,
+                  tag ? `${tag.label}sfahrzeug` : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  if (!isMe) setSelectedId(p.userId);
+                }}
+              >
+                <VehicleMarker
+                  name={name}
+                  color={member.profile?.vehicle_color}
+                  isMe={isMe}
+                  stale={stale}
+                  staleText={formatAgo(p.lastSeen, now)}
+                  detached={gapStates[p.userId]?.status === 'detached'}
+                  quick={quick}
+                  tag={tag}
+                  demo={!!demo.mode}
+                  isTarget={navTargetId === p.userId}
+                />
+              </Marker>
+            );
+          })}
+        </MapThemeScope>
       </MapView>
 
-      <SafeAreaView style={styles.top} edges={['top', 'left', 'right']} pointerEvents="box-none">
+      {/* Normale View mit Safe-Area-Abstand: In SafeAreaView lagen die Tippflächen auf iOS neben den sichtbaren Buttons */}
+      <View style={[styles.top, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
         <View style={styles.topRow} pointerEvents="box-none">
           <View style={styles.topLeft} pointerEvents="box-none">
             <Banner banner={banner} onClose={dismissBanner} />
@@ -382,33 +462,54 @@ export default function LiveMap() {
               />
             ) : null}
           </View>
-          <View style={styles.roundColumn}>
-            <RoundButton icon="‹" label="Zur Lobby" onPress={() => router.back()} />
-            <RoundButton icon="👥" label="Teilnehmende anzeigen" onPress={() => router.push(`/convoy/${convoyId}/members`)} />
-            {can(myRole, 'editRoute') ? <RoundButton icon="✏️" label="Route bearbeiten" onPress={() => router.push(`/convoy/${convoyId}/route`)} /> : null}
-            <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={recenter} />
-            <RoundButton icon="⋯" label="Weitere Aktionen" onPress={() => setMenuOpen(true)} />
+          <View style={styles.toolsColumn}>
+            {/* 🔑 und 🛡️ stehen immer links neben dem ☰, unabhängig vom Ausklappzustand */}
+            <View style={[styles.toolsToggle, styles.toolsRow]} pointerEvents="box-none">
+              {canManagePermissions(myContext) ? (
+                <RoundButton icon="🔑" label="Berechtigungen" onPress={() => router.push(`/convoy/${convoyId}/permissions`)} />
+              ) : null}
+              {canModerate(myContext) ? (
+                <RoundButton icon="🛡️" label="Moderator-Dashboard" onPress={() => router.push(`/convoy/${convoyId}/moderation`)} />
+              ) : null}
+              <RoundButton icon="☰" label={toolsOpen ? 'Menü einklappen' : 'Menü ausklappen'} active={toolsOpen} onPress={toggleTools} />
+            </View>
+            {toolsVisible ? (
+              <View pointerEvents={toolsOpen ? 'box-none' : 'none'} style={styles.roundColumn}>
+                <SlideIn progress={toolsProgress} index={0}>
+                  <RoundButton icon="‹" label="Zur Lobby" onPress={goToLobby} />
+                </SlideIn>
+                <SlideIn progress={toolsProgress} index={1}>
+                  <RoundButton icon="👥" label="Teilnehmende anzeigen" onPress={() => router.push(`/convoy/${convoyId}/members`)} />
+                </SlideIn>
+                {canEditRoute ? (
+                  <SlideIn progress={toolsProgress} index={2}>
+                    <RoundButton icon="✏️" label="Route bearbeiten" onPress={() => router.push(`/convoy/${convoyId}/route`)} />
+                  </SlideIn>
+                ) : null}
+                <SlideIn progress={toolsProgress} index={canEditRoute ? 3 : 2}>
+                  <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={recenter} />
+                </SlideIn>
+                <SlideIn progress={toolsProgress} index={canEditRoute ? 4 : 3}>
+                  <RoundButton icon="⋯" label="Weitere Aktionen" onPress={() => setMenuOpen(true)} />
+                </SlideIn>
+              </View>
+            ) : null}
           </View>
         </View>
-      </SafeAreaView>
+      </View>
 
       <ActionMenu visible={menuOpen} title="Fahrt" actions={menuActions} onClose={() => setMenuOpen(false)} />
+      <DebugMode text={convoy.status !== 'active' ? STATUS_LABEL[convoy.status] : null} />
+      <DebugMode text={demo.mode ? `Demo-Modus: ${DEMO_MODE_LABEL[demo.mode]}` : null} />
+      <DebugMode text={paused ? 'Freigabe pausiert' : null} />
+      <DebugMode text={navTargetId ? `Navigation zu ${nameOf(navTargetId)}` : null} />
+      <DebugMode text={selectedId ? `Auswahl: ${nameOf(selectedId)}` : null} />
 
-      <SafeAreaView style={styles.bottom} edges={['bottom', 'left', 'right']} pointerEvents="box-none">
+      <View style={[styles.bottom, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
         <DemoPanel demo={demo} />
         {navTargetId ? (
           <View style={styles.panel}>
-            <View style={styles.titleRow}>
-              <Text style={[styles.panelTitle, styles.flex]}>➜ Route zu {nameOf(navTargetId)}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={muted ? 'Sprachansagen einschalten' : 'Sprachansagen ausschalten'}
-                onPress={toggleMuted}
-                style={styles.close}
-              >
-                <Text style={styles.closeText}>{muted ? '🔇' : '🔊'}</Text>
-              </Pressable>
-            </View>
+            <Text style={styles.panelTitle}>➜ Route zu {nameOf(navTargetId)}</Text>
             {upcoming ? (
               <Text style={styles.instruction}>
                 In {formatDistance(upcoming.distanceM)}: {upcoming.step.instruction}
@@ -437,7 +538,7 @@ export default function LiveMap() {
               />
               <View style={styles.flex}>
                 <Text style={styles.panelTitle}>{selectedMember.profile?.display_name}</Text>
-                <RoleBadge role={selectedMember.role} />
+                <RoleBadge role={displayRole({ role: selectedMember.role, permissions: permissionsOf(selectedMember.user_id) })} />
                 <Text style={styles.panelText}>
                   {[
                     selectedMember.vehicle_tag ? `${VEHICLE_TAG[selectedMember.vehicle_tag].icon} ${VEHICLE_TAG[selectedMember.vehicle_tag].label}` : null,
@@ -455,6 +556,7 @@ export default function LiveMap() {
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Auswahl schließen" onPress={() => setSelectedId(null)} style={styles.close}>
                 <Text style={styles.closeText}>✕</Text>
+                <DebugTag label="Auswahl schließen" />
               </Pressable>
             </View>
             <Button
@@ -495,87 +597,100 @@ export default function LiveMap() {
             <QuickStatusBar convoyId={convoyId} active={myQuickStatus} />
           </View>
         )}
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  top: { position: 'absolute', top: 0, left: 0, right: 0 },
-  topRow: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
-  topLeft: { flex: 1, gap: spacing.sm },
-  roundColumn: { gap: spacing.sm },
-  round: {
-    width: MIN_TOUCH + 4,
-    height: MIN_TOUCH + 4,
-    borderRadius: (MIN_TOUCH + 4) / 2,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  roundIcon: { color: colors.text, fontSize: 22, fontWeight: '700' },
-  bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
-  panel: {
-    margin: spacing.md,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  panelTitle: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  panelText: { color: colors.textMuted, fontSize: 15 },
-  instruction: { color: colors.navRoute, fontSize: 18, fontWeight: '800' },
-  warning: { color: colors.warning, fontSize: 17, fontWeight: '800' },
-  hint: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
-  buttonRow: { flexDirection: 'row', gap: spacing.sm },
-  selectedRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: colors.textMuted, fontSize: 22 },
-  markerWrap: { alignItems: 'center' },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  quickBadge: { fontSize: 20, marginBottom: -4 },
-  tagLabel: {
-    marginTop: 2,
-    color: '#FFFFFF',
-    backgroundColor: 'rgba(15,23,42,0.9)',
-    fontSize: 11,
-    fontWeight: '700',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  demoLabel: {
-    marginTop: 2,
-    color: '#FFFFFF',
-    backgroundColor: '#7E22CE',
-    fontSize: 10,
-    fontWeight: '900',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  staleLabel: {
-    marginTop: 2,
-    color: '#FFFFFF',
-    backgroundColor: 'rgba(15,23,42,0.85)',
-    fontSize: 11,
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  targetLabel: {
-    marginTop: 2,
-    color: '#000000',
-    backgroundColor: colors.navRoute,
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  waypointIcon: { fontSize: 26 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1 },
+    top: { position: 'absolute', top: 0, left: 0, right: 0 },
+    topRow: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
+    topLeft: { flex: 1, gap: spacing.sm },
+    // Etwas tiefer: Ganz oben rechts kamen Taps auf dem iPhone nicht an (Ursache unklar, eine Button-Höhe tiefer geht es)
+    toolsColumn: { gap: spacing.sm, marginTop: ROUND_SIZE + spacing.sm, alignItems: 'flex-end' },
+    // Über den Buttons, damit sie beim Aus- und Einklappen darunter hervor- bzw. verschwinden
+    toolsToggle: { zIndex: 1 },
+    toolsRow: { flexDirection: 'row', gap: spacing.sm },
+    roundColumn: { gap: spacing.sm },
+    round: {
+      width: ROUND_SIZE,
+      height: ROUND_SIZE,
+      borderRadius: ROUND_SIZE / 2,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    roundIcon: { color: colors.text, fontSize: 22, fontFamily: fonts.bold },
+    // Geöffnetes Menü: ☰ dick
+    roundActive: { borderWidth: 3, borderColor: colors.text },
+    roundIconActive: { fontSize: 26, fontFamily: fonts.black },
+    bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
+    panel: {
+      margin: spacing.md,
+      padding: spacing.lg,
+      gap: spacing.sm,
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 8,
+      elevation: 8,
+    },
+    panelTitle: { color: colors.text, fontSize: 20, fontFamily: fonts.extrabold },
+    panelText: { color: colors.textMuted, fontSize: 15, fontFamily: fonts.regular },
+    instruction: { color: colors.navRoute, fontSize: 18, fontFamily: fonts.extrabold },
+    warning: { color: colors.warning, fontSize: 17, fontFamily: fonts.extrabold },
+    hint: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
+    buttonRow: { flexDirection: 'row', gap: spacing.sm },
+    selectedRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+    close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+    closeText: { color: colors.textMuted, fontSize: 22 },
+    waypointIcon: { fontSize: 26 },
+  });
+
+const createMarkerStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    markerWrap: { alignItems: 'center' },
+    quickBadge: { fontSize: 20, marginBottom: -4 },
+    tagLabel: {
+      marginTop: 2,
+      color: colors.text,
+      backgroundColor: colors.surface,
+      fontSize: 11,
+      fontFamily: fonts.bold,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+    demoLabel: {
+      marginTop: 2,
+      color: colors.primaryText,
+      backgroundColor: colors.primary,
+      fontSize: 10,
+      fontFamily: fonts.black,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+    staleLabel: {
+      marginTop: 2,
+      color: colors.text,
+      backgroundColor: colors.surface,
+      fontSize: 11,
+      fontFamily: fonts.regular,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+    targetLabel: {
+      marginTop: 2,
+      color: colors.onNavRoute,
+      backgroundColor: colors.navRoute,
+      fontSize: 11,
+      fontFamily: fonts.extrabold,
+      paddingHorizontal: 4,
+      borderRadius: 4,
+    },
+  });

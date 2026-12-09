@@ -1,13 +1,15 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import type { GapState } from '@/domain/convoyOrder';
-import { formatAgo, formatDistance, isStale } from '@/domain/format';
+import { formatAgo, formatDate, formatDistance, isStale } from '@/domain/format';
 import { haversineMeters } from '@/domain/geo';
-import { canChangeRole, canRemoveMember, can, type Role } from '@/domain/permissions';
+import { can, canManagePermissions, canRemoveMember, displayRole, type Permission, type PermissionContext, type Role } from '@/domain/permissions';
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG } from '@/domain/quickStatus';
 import { errorMessage } from '@/lib/supabase';
-import { colors, spacing } from '@/lib/theme';
-import type { LivePosition, Member } from '@/lib/types';
+import { spacing } from '@/lib/theme';
+import { useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
+import type { ConvoyBan, LivePosition, Member } from '@/lib/types';
 import { convoyApi } from '@/services/convoyService';
 import { ActionMenu, type MenuAction } from './ActionMenu';
 import { Button } from './Button';
@@ -15,12 +17,17 @@ import { RoleBadge, VehicleAvatar } from './RoleBadge';
 
 const ROLE_ORDER: Record<Role, number> = { owner: 0, moderator: 1, member: 2 };
 
-/** Teilnehmerliste mit Rolle, Verbindungsstatus und Entfernung (FA-13) samt Rollenverwaltung (FA-06, FA-09). */
+/**
+ * Teilnehmerliste mit Rolle, Verbindungsstatus und Entfernung (FA-13) samt Verwaltung (Berechtigungen, Entfernen, Markieren).
+ * Für den Ersteller zusätzlich der Abschnitt „Gesperrt“ mit „Sperre aufheben“.
+ */
 export function MemberList({
   convoyId,
   members,
   myId,
-  myRole,
+  myContext,
+  permissions,
+  bans,
   positions,
   gapStates,
   now,
@@ -29,12 +36,18 @@ export function MemberList({
   convoyId: string;
   members: Member[];
   myId: string;
-  myRole: Role | null;
+  myContext: PermissionContext;
+  /** Einzelrechte je Person aus dem Bundle */
+  permissions: Record<string, Permission[]>;
+  /** Sperrliste aus dem Bundle (nur beim Ersteller gefüllt) */
+  bans?: ConvoyBan[];
   positions?: Record<string, LivePosition>;
   gapStates?: GapState;
   now?: number;
   showLiveStatus?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
   const [busy, setBusy] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<Member | null>(null);
   const mine = positions?.[myId];
@@ -52,17 +65,29 @@ export function MemberList({
 
   const confirmRemove = (member: Member) => {
     const name = member.profile?.display_name ?? 'Diese Person';
-    Alert.alert(`${name} entfernen?`, `${name} sieht danach die Karte und die Positionen der Kolonne nicht mehr.`, [
+    Alert.alert(
+      `${name} entfernen?`,
+      `${name} sieht danach die Karte und die Positionen der Kolonne nicht mehr und kann erst wieder beitreten, wenn der Ersteller die Sperre aufhebt.`,
+      [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Entfernen', style: 'destructive', onPress: () => run(`remove-${member.user_id}`, () => convoyApi.removeMember(convoyId, member.user_id)) },
-    ]);
+        { text: 'Entfernen', style: 'destructive', onPress: () => run(`remove-${member.user_id}`, () => convoyApi.removeMember(convoyId, member.user_id)) },
+      ],
+    );
   };
+
+  const confirmUnban = (ban: ConvoyBan) =>
+    Alert.alert(`Sperre für ${ban.display_name} aufheben?`, `${ban.display_name} kann danach wieder mit dem Einladungscode beitreten.`, [
+      { text: 'Abbrechen', style: 'cancel' },
+      { text: 'Aufheben', onPress: () => run(`unban-${ban.user_id}`, () => convoyApi.unbanMember(convoyId, ban.user_id)) },
+    ]);
+
+  const visibleBans = can(myContext, 'unbanMembers') ? (bans ?? []) : [];
 
   // FA-15 und US-E-06
   const menuActions = (member: Member): MenuAction[] => {
     const name = member.profile?.display_name ?? 'Diese Person';
     const actions: MenuAction[] = [];
-    if (can(myRole, 'tagVehicles')) {
+    if (can(myContext, 'tagVehicles')) {
       for (const tag of ['lead', 'sweep'] as const) {
         actions.push(
           member.vehicle_tag === tag
@@ -75,13 +100,13 @@ export function MemberList({
         );
       }
     }
-    if (member.user_id !== myId && can(myRole, 'transferOwnership')) {
+    if (member.user_id !== myId && can(myContext, 'transferOwnership')) {
       actions.push({
         label: '👑 Ersteller-Rolle übertragen',
         hint: 'Du wirst danach Moderator.',
         destructive: true,
         onPress: () =>
-          Alert.alert(`Ersteller-Rolle an ${name} übertragen?`, `${name} kann danach die Fahrt starten, beenden und Rollen vergeben. Du wirst Moderator.`, [
+          Alert.alert(`Ersteller-Rolle an ${name} übertragen?`, `${name} kann danach die Fahrt starten, beenden und Berechtigungen vergeben. Du wirst Moderator.`, [
             { text: 'Abbrechen', style: 'cancel' },
             { text: 'Übertragen', style: 'destructive', onPress: () => run(`owner-${member.user_id}`, () => convoyApi.transferOwnership(convoyId, member.user_id)) },
           ]),
@@ -90,8 +115,12 @@ export function MemberList({
     return actions;
   };
 
+  const contextOf = (member: Member): PermissionContext => ({ role: member.role, permissions: permissions[member.user_id] ?? [] });
+
   const sorted = [...members].sort(
-    (a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || (a.profile?.display_name ?? '').localeCompare(b.profile?.display_name ?? ''),
+    (a, b) =>
+      ROLE_ORDER[displayRole(contextOf(a))] - ROLE_ORDER[displayRole(contextOf(b))] ||
+      (a.profile?.display_name ?? '').localeCompare(b.profile?.display_name ?? ''),
   );
 
   return (
@@ -99,6 +128,7 @@ export function MemberList({
       {sorted.map((member) => {
         const name = member.profile?.display_name ?? 'Unbekannt';
         const isMe = member.user_id === myId;
+        const target = contextOf(member);
         const position = positions?.[member.user_id];
         const stale = !!position && now !== undefined && !isMe && isStale(position.lastSeen, now);
         const detached = gapStates?.[member.user_id]?.status === 'detached';
@@ -111,8 +141,9 @@ export function MemberList({
         }
         const quick = now !== undefined ? activeQuickStatus(member.quick_status, member.quick_status_at, now) : null;
         const tag = member.vehicle_tag ? VEHICLE_TAG[member.vehicle_tag] : null;
-        const canManage = !isMe && (canChangeRole(myRole, member.role) || canRemoveMember(myRole, member.role));
-        const hasMore = can(myRole, 'tagVehicles') || (!isMe && can(myRole, 'transferOwnership'));
+        const showPermissions = !isMe && member.role !== 'owner' && canManagePermissions(myContext);
+        const showRemove = !isMe && canRemoveMember(myContext, target);
+        const hasMore = can(myContext, 'tagVehicles') || (!isMe && can(myContext, 'transferOwnership'));
 
         return (
           <View key={member.user_id} style={styles.row}>
@@ -122,7 +153,7 @@ export function MemberList({
                 {name}
                 {isMe ? ' (du)' : ''}
               </Text>
-              <RoleBadge role={member.role} />
+              <RoleBadge role={displayRole(target)} />
               {tag ? <Text style={styles.tag}>{`${tag.icon} ${tag.label}sfahrzeug`}</Text> : null}
               {member.profile?.vehicle_model ? <Text style={styles.muted}>{member.profile.vehicle_model}</Text> : null}
               {member.sharing_paused ? (
@@ -133,22 +164,18 @@ export function MemberList({
               {quick ? <Text style={styles.quick}>{`${QUICK_STATUS[quick].icon} ${QUICK_STATUS[quick].label}`}</Text> : null}
               {detached ? <Text style={styles.detached}>⚠ Abgerissen – Abstand zum Vordermann zu groß</Text> : null}
             </View>
-            {canManage || hasMore ? (
+            {showPermissions || showRemove || hasMore ? (
               <View style={styles.actions}>
-                {canChangeRole(myRole, member.role) && !isMe ? (
+                {showPermissions ? (
                   <Button
                     size="small"
                     variant="secondary"
-                    title={member.role === 'moderator' ? 'Rechte entziehen' : 'Zum Moderator'}
-                    loading={busy === `role-${member.user_id}`}
-                    onPress={() =>
-                      run(`role-${member.user_id}`, () =>
-                        convoyApi.setRole(convoyId, member.user_id, member.role === 'moderator' ? 'member' : 'moderator'),
-                      )
-                    }
+                    title="Berechtigungen …"
+                    accessibilityHint={`Berechtigungen für ${name} vergeben oder entziehen`}
+                    onPress={() => router.push(`/convoy/${convoyId}/permissions`)}
                   />
                 ) : null}
-                {canRemoveMember(myRole, member.role) && !isMe ? (
+                {showRemove ? (
                   <Button
                     size="small"
                     variant="ghost"
@@ -165,6 +192,32 @@ export function MemberList({
           </View>
         );
       })}
+      {visibleBans.length > 0 ? (
+        <View style={styles.bans}>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            {`🚫 Gesperrt (${visibleBans.length})`}
+          </Text>
+          <Text style={styles.muted}>Entfernte Personen können erst wieder beitreten, wenn du die Sperre aufhebst.</Text>
+          {visibleBans.map((ban) => (
+            <View key={ban.user_id} style={styles.row}>
+              <View style={styles.info}>
+                <Text style={styles.name}>{ban.display_name}</Text>
+                <Text style={styles.muted}>{`🚫 Gesperrt seit ${formatDate(ban.banned_at)}`}</Text>
+              </View>
+              <Button
+                size="small"
+                variant="secondary"
+                icon="🔓"
+                title="Sperre aufheben"
+                accessibilityLabel={`Sperre für ${ban.display_name} aufheben`}
+                accessibilityHint={`${ban.display_name} kann danach wieder mit dem Einladungscode beitreten`}
+                loading={busy === `unban-${ban.user_id}`}
+                onPress={() => confirmUnban(ban)}
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
       <ActionMenu
         visible={!!menuFor}
         title={menuFor?.profile?.display_name ?? 'Aktionen'}
@@ -175,21 +228,24 @@ export function MemberList({
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: 14,
-  },
-  info: { flex: 1, gap: 4 },
-  name: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  muted: { color: colors.textMuted, fontSize: 13 },
-  detached: { color: colors.warning, fontSize: 13, fontWeight: '700' },
-  tag: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  quick: { color: colors.warning, fontSize: 14, fontWeight: '700' },
-  actions: { gap: spacing.xs },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    list: { gap: spacing.sm },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      borderRadius: 14,
+    },
+    info: { flex: 1, gap: 4 },
+    name: { color: colors.text, fontSize: 17, fontFamily: fonts.bold },
+    muted: { color: colors.textMuted, fontSize: 13, fontFamily: fonts.regular },
+    detached: { color: colors.warning, fontSize: 13, fontFamily: fonts.bold },
+    tag: { color: colors.text, fontSize: 13, fontFamily: fonts.bold },
+    quick: { color: colors.warning, fontSize: 14, fontFamily: fonts.bold },
+    actions: { gap: spacing.xs },
+    bans: { gap: spacing.sm, marginTop: spacing.md },
+    sectionTitle: { color: colors.text, fontSize: 17, fontFamily: fonts.bold },
+  });

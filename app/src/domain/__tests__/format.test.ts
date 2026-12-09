@@ -1,4 +1,4 @@
-import { contrastTextColor, formatAgo, formatDistance, formatDuration, initials, isStale } from '../format';
+import { contrastTextColor, formatAgo, formatDate, formatDistance, formatDuration, initials, isStale } from '../format';
 import { buildInviteLink, normalizeInviteCode, parseInvitePayload } from '../invite';
 
 describe('Einladungscode', () => {
@@ -23,6 +23,11 @@ describe('Formatierung', () => {
     expect(formatDistance(847)).toBe('850 m');
     expect(formatDistance(1420)).toBe('1,4 km');
     expect(formatDistance(23_400)).toBe('23 km');
+  });
+
+  test('Datum im Fahrtenverlauf', () => {
+    expect(formatDate(new Date(2026, 11, 7, 18, 30).toISOString())).toBe('07.12.2026');
+    expect(formatDate('kein Datum')).toBe('–');
   });
 
   test('Dauer', () => {

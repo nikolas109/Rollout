@@ -1,7 +1,6 @@
 import { convoySpeedMps, DEMO_CATCH_UP_DONE_M, DEMO_FALLBACK_SPEED_MPS, DEMO_START_GAP_M, demoStartProgress, stepDemo } from '../demoDrive';
 import { REJOIN_DISTANCE_M } from '../navigation';
 import { activeQuickStatus, QUICK_STATUS_TTL_MS } from '../quickStatus';
-import { ANNOUNCE_EARLY_M, isAnnounceableStep, nextAnnouncement, spokenDistance, stepKey } from '../speech';
 
 describe('Demo-Fahrt', () => {
   test('startet hinter dem letzten Fahrzeug – nah genug, um als "in der Kolonne" zu gelten', () => {
@@ -33,42 +32,6 @@ describe('Demo-Fahrt', () => {
   test('holt auch auf, wenn die Kolonne steht, und bleibt am Ziel stehen', () => {
     expect(stepDemo({ progressM: 0, mode: 'catchUp' }, 1, 0, 800, 50_000).progressM).toBeGreaterThan(0);
     expect(stepDemo({ progressM: 49_990, mode: 'follow' }, 10, 22, null, 50_000).progressM).toBe(50_000);
-  });
-});
-
-describe('Sprachansagen', () => {
-  const key = stepKey('Links abbiegen auf B 56', [7.1, 50.7]);
-
-  test('Entfernungen werden für die Ansage gerundet', () => {
-    expect(spokenDistance(347)).toBe('350 Metern');
-    expect(spokenDistance(10)).toBe('50 Metern');
-    expect(spokenDistance(1460)).toBe('1,5 Kilometern');
-  });
-
-  test('erst früh, dann "Jetzt" – jede Ansage nur einmal', () => {
-    const announced = new Set<string>();
-    expect(nextAnnouncement(key, 'Links abbiegen auf B 56', ANNOUNCE_EARLY_M + 100, announced)).toBeNull();
-
-    const early = nextAnnouncement(key, 'Links abbiegen auf B 56', 600, announced)!;
-    expect(early.text).toBe('In 600 Metern: Links abbiegen auf B 56');
-    announced.add(early.key);
-    expect(nextAnnouncement(key, 'Links abbiegen auf B 56', 500, announced)).toBeNull();
-
-    const now = nextAnnouncement(key, 'Links abbiegen auf B 56', 120, announced)!;
-    expect(now.text).toBe('Jetzt: Links abbiegen auf B 56');
-    announced.add(now.key);
-    expect(nextAnnouncement(key, 'Links abbiegen auf B 56', 50, announced)).toBeNull();
-  });
-
-  test('der Schlüssel bleibt bei minimal verschobener Neuberechnung gleich', () => {
-    expect(stepKey('Rechts', [7.10001, 50.70001])).toBe(stepKey('Rechts', [7.10002, 50.70002]));
-  });
-
-  test('Ankunft und Abfahrt werden nicht angesagt (Ziel bewegt sich ständig)', () => {
-    expect(isAnnounceableStep(10)).toBe(false);
-    expect(isAnnounceableStep(11)).toBe(false);
-    expect(isAnnounceableStep(0)).toBe(true);
-    expect(isAnnounceableStep(undefined)).toBe(true);
   });
 });
 

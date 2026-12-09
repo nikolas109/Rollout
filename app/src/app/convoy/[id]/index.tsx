@@ -1,49 +1,114 @@
-import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import QRCode from 'react-native-qrcode-svg';
+import { ActionMenu, type MenuAction } from '@/components/ActionMenu';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
+import { InviteCard } from '@/components/InviteCard';
 import { MemberList } from '@/components/MemberList';
 import { RoleBadge } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { Card, ErrorText, Heading, Muted, Screen } from '@/components/ui';
-import { formatDistance, formatDuration } from '@/domain/format';
-import { regionForPoints } from '@/domain/geo';
-import { can, ROLE_DESCRIPTION } from '@/domain/permissions';
+import { formatDate, formatDistance, formatDuration } from '@/domain/format';
+import { mapLocation, regionForPoints } from '@/domain/geo';
+import {
+  can,
+  canManagePermissions,
+  canModerate,
+  displayRole,
+  PERMISSION_ICON,
+  PERMISSION_LABEL,
+  ROLE_DESCRIPTION,
+  ROLE_ICON,
+  ROLE_LABEL,
+  type PermissionContext,
+} from '@/domain/permissions';
 import { useRouteLine } from '@/hooks/useConvoyAnalysis';
 import { useConvoy } from '@/hooks/useConvoy';
+import { useMapScheme } from '@/hooks/useMapScheme';
 import { STATUS_LABEL } from '@/lib/labels';
+import { goToOverview } from '@/lib/navigation';
 import { useSession } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
-import { colors, MIN_TOUCH, spacing } from '@/lib/theme';
+import { mapSchemeProps } from '@/lib/mapStyle';
+import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
+import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
+import { confirmEndTrip, confirmStartTrip } from '@/lib/tripConfirm';
+import { DebugMode, DebugTag } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 
-/**
- * Einladungslink, der zur laufenden Umgebung passt: in Expo Go exp://…/--/join?code=…,
- * in einer eigenen App-Version convoyconnect://join?code=… – so öffnet auch die normale Handykamera den Beitritt.
- */
-function inviteUrl(code: string): string {
-  return Linking.createURL('join', { queryParams: { code } });
-}
-
 function BackHome() {
+  const styles = useStyles(createStyles);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Zur Übersicht" onPress={() => router.dismissTo('/')} style={styles.headerButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Zur Übersicht" onPress={goToOverview} style={styles.headerButton}>
       <Text style={styles.headerButtonText}>‹ Übersicht</Text>
+      <DebugTag label="‹ Übersicht" />
     </Pressable>
   );
+}
+
+/** Kopfzeilen-Button mit Icon und kurzem Text; Tippfläche mindestens MIN_TOUCH */
+function HeaderAction({ icon, caption, label, onPress }: { icon: string; caption: string; label: string; onPress: () => void }) {
+  const styles = useStyles(createStyles);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.headerAction, pressed && { opacity: 0.7 }]}
+    >
+      <Text style={styles.headerActionIcon}>{icon}</Text>
+      <Text style={styles.headerActionCaption}>{caption}</Text>
+      <DebugTag label={label} />
+    </Pressable>
+  );
+}
+
+/** 🔑 Berechtigungen (nur Ersteller), 🛡️ Dashboard (Ersteller oder mindestens ein Recht), ☰ Menü (alle) */
+function LobbyHeaderActions({
+  convoyId,
+  context,
+  onOpenMenu,
+}: {
+  convoyId: string;
+  context: PermissionContext;
+  onOpenMenu: () => void;
+}) {
+  const styles = useStyles(createStyles);
+  return (
+    <View style={styles.headerActions}>
+      {canManagePermissions(context) ? (
+        <HeaderAction icon="🔑" caption="Rechte" label="Berechtigungen" onPress={() => router.push(`/convoy/${convoyId}/permissions`)} />
+      ) : null}
+      {canModerate(context) ? (
+        <HeaderAction icon="🛡️" caption="Dashboard" label="Moderator-Dashboard" onPress={() => router.push(`/convoy/${convoyId}/moderation`)} />
+      ) : null}
+      <HeaderAction icon="☰" caption="Menü" label="Menü" onPress={onOpenMenu} />
+    </View>
+  );
+}
+
+/** Text für „Was darf meine Rolle?“: Rollenbeschreibung, bei Moderatoren zusätzlich die eigenen Rechte */
+function roleInfo(context: PermissionContext): { title: string; message: string } {
+  const role = displayRole(context);
+  const rights =
+    role === 'moderator'
+      ? `\n\nDeine Berechtigungen:\n${context.permissions.map((p) => `${PERMISSION_ICON[p]} ${PERMISSION_LABEL[p]}`).join('\n')}`
+      : '';
+  return { title: `${ROLE_ICON[role]} ${ROLE_LABEL[role]}`, message: `${ROLE_DESCRIPTION[role]}${rights}` };
 }
 
 /** Kolonnen-Lobby: Teilnehmende, Ziel, Code teilen, Fahrt starten (Screenfluss 8.2) */
 export default function Lobby() {
   const { userId } = useSession();
-  const { bundle, loading, error, myRole, convoyId, banner, dismissBanner, expectExit, connection } = useConvoy();
+  const { bundle, loading, error, myRole, myContext, convoyId, banner, dismissBanner, expectExit, connection } = useConvoy();
   const routeLine = useRouteLine();
+  const { colors } = useTheme();
+  const styles = useStyles(createStyles);
+  const mapScheme = useMapScheme(mapLocation(null, [...(bundle?.waypoints ?? []), ...routeLine]));
   const [busy, setBusy] = useState<string | null>(null);
-  const [showRoleInfo, setShowRoleInfo] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const previousStatus = useRef<string | null>(null);
 
   const status = bundle?.convoy.status ?? null;
@@ -64,7 +129,7 @@ export default function Lobby() {
     );
   }
 
-  const { convoy, members, waypoints, inviteCode } = bundle;
+  const { convoy, members, waypoints, inviteCode, trips } = bundle;
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key);
@@ -83,31 +148,81 @@ export default function Lobby() {
       { text: confirmText, style: 'destructive', onPress: () => run(key, action) },
     ]);
 
-  const shareInvite = () => {
-    if (!inviteCode) return;
-    Share.share({
-      message: `Komm mit zur Ausfahrt „${convoy.name}“ in ConvoyConnect! Code: ${inviteCode}\n${inviteUrl(inviteCode)}`,
-    });
+  // Eigenes Verlassen/Löschen: kein Austrittshinweis. Scheitert es, gelten Hinweise wieder (sonst bliebe z. B.
+  // ein späteres Entfernen unbemerkt).
+  const exitWith = async (action: () => Promise<void>) => {
+    expectExit();
+    try {
+      await action();
+    } catch (e) {
+      expectExit(false);
+      throw e;
+    }
+    router.dismissTo('/');
   };
+
+  const menuActions: MenuAction[] = [];
+  if (myRole) {
+    menuActions.push({
+      label: 'ⓘ Was darf meine Rolle?',
+      onPress: () => {
+        const info = roleInfo(myContext);
+        Alert.alert(info.title, info.message);
+      },
+    });
+  }
+  if (convoy.status === 'active') {
+    menuActions.push({ label: '🗺️ Zur Live-Karte', onPress: () => router.push(`/convoy/${convoyId}/map`) });
+  }
+  if (can(myContext, 'leave')) {
+    menuActions.push({
+      label: 'Kolonne verlassen',
+      destructive: true,
+      onPress: () =>
+        confirm(
+          'Kolonne verlassen?',
+          'Dein Standort wird sofort nicht mehr geteilt.',
+          'Verlassen',
+          () => exitWith(() => convoyApi.leave(convoyId)),
+          'leave',
+        ),
+    });
+  }
+  if (convoy.status !== 'active' && can(myContext, 'deleteConvoy')) {
+    menuActions.push({
+      label: 'Kolonne löschen',
+      destructive: true,
+      onPress: () =>
+        confirm(
+          `„${convoy.name}“ löschen?`,
+          'Die Kolonne verschwindet bei allen Teilnehmenden.',
+          'Löschen',
+          () => exitWith(() => convoyApi.remove(convoyId)),
+          'delete',
+        ),
+    });
+  }
 
   const region = regionForPoints([...waypoints, ...routeLine]);
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: convoy.name, headerLeft: () => <BackHome /> }} />
+      <Stack.Screen
+        options={{
+          title: convoy.name,
+          headerLeft: () => <BackHome />,
+          headerRight: () => <LobbyHeaderActions convoyId={convoyId} context={myContext} onOpenMenu={() => setMenuOpen(true)} />,
+        }}
+      />
+      <DebugMode text={STATUS_LABEL[convoy.status]} />
+      <ActionMenu visible={menuOpen} title={convoy.name} actions={menuActions} onClose={() => setMenuOpen(false)} />
       <Banner banner={banner} onClose={dismissBanner} />
 
       <Card>
         <View style={styles.row}>
           <Text style={styles.status}>{STATUS_LABEL[convoy.status]}</Text>
-          {myRole ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Was darf meine Rolle?" onPress={() => setShowRoleInfo((v) => !v)} style={styles.roleInfo}>
-              <RoleBadge role={myRole} />
-              <Text style={styles.info}>ⓘ</Text>
-            </Pressable>
-          ) : null}
+          {myRole ? <RoleBadge role={displayRole(myContext)} /> : null}
         </View>
-        {showRoleInfo && myRole ? <Muted>{ROLE_DESCRIPTION[myRole]}</Muted> : null}
         {convoy.route_distance_m ? (
           <Muted>
             Hauptroute {formatDistance(convoy.route_distance_m)} · ca. {formatDuration(convoy.route_duration_s ?? 0)}
@@ -120,15 +235,28 @@ export default function Lobby() {
 
       {region ? (
         <View style={styles.mapWrapper}>
-          <MapView style={styles.map} initialRegion={region} userInterfaceStyle="dark" scrollEnabled={false} zoomEnabled={false} toolbarEnabled={false}>
-            {routeLine.length >= 2 ? (
-              <Polyline coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))} strokeColor={colors.mainRoute} strokeWidth={4} />
-            ) : null}
-            {waypoints.map((w, i) => (
-              <Marker key={`${w.type}-${i}`} coordinate={{ latitude: w.lat, longitude: w.lng }} title={w.label}>
-                <Text style={styles.markerIcon}>{WAYPOINT_ICON[w.type]}</Text>
-              </Marker>
-            ))}
+          <MapView
+            style={styles.map}
+            initialRegion={region}
+            {...mapSchemeProps(mapScheme)}
+            scrollEnabled={false}
+            zoomEnabled={false}
+            toolbarEnabled={false}
+          >
+            <MapThemeScope scheme={mapScheme}>
+              {routeLine.length >= 2 ? (
+                <Polyline
+                  coordinates={routeLine.map((p) => ({ latitude: p.lat, longitude: p.lng }))}
+                  strokeColor={palettes[mapScheme].mainRoute}
+                  strokeWidth={4}
+                />
+              ) : null}
+              {waypoints.map((w, i) => (
+                <Marker key={`${w.type}-${i}`} coordinate={{ latitude: w.lat, longitude: w.lng }} title={w.label}>
+                  <Text style={styles.markerIcon}>{WAYPOINT_ICON[w.type]}</Text>
+                </Marker>
+              ))}
+            </MapThemeScope>
           </MapView>
         </View>
       ) : null}
@@ -140,29 +268,24 @@ export default function Lobby() {
       ))}
 
       {convoy.status === 'active' ? (
-        <Button title="Zur Live-Karte" icon="🗺️" size="large" onPress={() => router.push(`/convoy/${convoyId}/map`)} />
+        <>
+          <Button title="Zur Live-Karte" icon="🗺️" size="large" onPress={() => router.push(`/convoy/${convoyId}/map`)} />
+          <Muted>🚗 Die Fahrt läuft. Dein Standort wird geteilt, solange diese Kolonne geöffnet ist.</Muted>
+        </>
       ) : null}
-      {convoy.status === 'planned' && can(myRole, 'startEnd') ? (
+      {convoy.status === 'planned' && can(myContext, 'startEnd') ? (
         <Button
           title="Fahrt starten"
           icon="🚦"
           size="large"
           loading={busy === 'start'}
           accessibilityHint="Startet die Standortfreigabe für alle Teilnehmenden"
-          onPress={() =>
-            confirm(
-              'Fahrt starten?',
-              `Alle ${members.length} Teilnehmenden teilen ab jetzt ihren Standort mit der Kolonne.`,
-              'Starten',
-              () => convoyApi.start(convoyId),
-              'start',
-            )
-          }
+          onPress={() => confirmStartTrip(members.length, () => run('start', () => convoyApi.start(convoyId)))}
         />
       ) : null}
-      {convoy.status === 'planned' && !can(myRole, 'startEnd') ? (
+      {convoy.status === 'planned' && !can(myContext, 'startEnd') ? (
         <Card>
-          <Muted>⏳ Warte, bis der Ersteller die Fahrt startet. Dein Standort wird erst dann geteilt.</Muted>
+          <Muted>⏳ Warte, bis der Ersteller oder eine berechtigte Person die Fahrt startet. Dein Standort wird erst dann geteilt.</Muted>
         </Card>
       ) : null}
       {convoy.status === 'ended' ? (
@@ -174,111 +297,72 @@ export default function Lobby() {
               ? ` · Dauer ${formatDuration((Date.parse(convoy.ended_at) - Date.parse(convoy.started_at)) / 1000)}`
               : ''}
           </Muted>
-          <Muted>Alle Positionsdaten wurden gelöscht, der Einladungscode ist ungültig.</Muted>
+          <Muted>Alle Positionsdaten wurden gelöscht. Mitglieder, Rollen und Einladungscode bleiben für die nächste Fahrt erhalten.</Muted>
+          {can(myContext, 'planTrip') ? (
+            <Button title="Neue Fahrt planen" icon="🗺️" size="large" onPress={() => router.push(`/convoy/${convoyId}/plan`)} />
+          ) : (
+            <Muted>⏳ Der Ersteller oder eine berechtigte Person kann die nächste Fahrt planen.</Muted>
+          )}
         </Card>
       ) : null}
 
-      {inviteCode && can(myRole, 'invite') && convoy.status !== 'ended' ? (
-        <Card>
-          <Heading>Einladen</Heading>
-          <View style={styles.invite}>
-            <View style={styles.qr}>
-              <QRCode value={inviteUrl(inviteCode)} size={150} backgroundColor="#FFFFFF" color="#000000" />
-            </View>
-            <View style={styles.codeBox}>
-              <Muted>Code</Muted>
-              <Text selectable style={styles.code} accessibilityLabel={`Einladungscode ${inviteCode.split('').join(' ')}`}>
-                {inviteCode}
-              </Text>
-              <Button title="Teilen" icon="📤" variant="secondary" onPress={shareInvite} />
-            </View>
-          </View>
-        </Card>
-      ) : null}
+      {inviteCode && can(myContext, 'invite') ? <InviteCard code={inviteCode} convoyName={convoy.name} /> : null}
 
       <Heading>Teilnehmende ({members.length})</Heading>
-      {myRole === 'owner' && members.length > 1 && convoy.status !== 'ended' ? (
+      {myRole === 'owner' && members.length > 1 ? (
         <Muted>Du kannst nicht mitfahren? Übertrage die Ersteller-Rolle über „Mehr …“ bei einer Person.</Muted>
       ) : null}
-      <MemberList convoyId={convoyId} members={members} myId={userId} myRole={myRole} />
+      <MemberList
+        convoyId={convoyId}
+        members={members}
+        permissions={bundle.permissions}
+        bans={bundle.bans}
+        myId={userId}
+        myContext={myContext}
+      />
 
-      {convoy.status !== 'ended' && can(myRole, 'editRoute') ? (
+      {trips.length > 0 ? (
+        <Card>
+          <Heading>Vergangene Fahrten ({trips.length})</Heading>
+          {trips.map((trip) => (
+            <Text key={trip.id} style={styles.trip}>
+              🏁 {formatDate(trip.ended_at)} · {trip.destination_label ?? 'Ziel unbekannt'}
+              {trip.distance_m ? ` · ${formatDistance(trip.distance_m)}` : ''} · {trip.participants}{' '}
+              {trip.participants === 1 ? 'Person' : 'Personen'}
+            </Text>
+          ))}
+        </Card>
+      ) : null}
+
+      {convoy.status !== 'ended' && can(myContext, 'editRoute') ? (
         <Button title="Ziel & Wegpunkte bearbeiten" icon="✏️" variant="secondary" onPress={() => router.push(`/convoy/${convoyId}/route`)} />
       ) : null}
-      {convoy.status === 'active' && can(myRole, 'startEnd') ? (
+      {convoy.status === 'active' && can(myContext, 'startEnd') ? (
         <Button
           title="Fahrt beenden"
           variant="danger"
           loading={busy === 'end'}
-          onPress={() =>
-            confirm(
-              'Fahrt beenden?',
-              `Die Standortfreigabe endet für alle ${members.length} Teilnehmenden.`,
-              'Beenden',
-              () => convoyApi.end(convoyId),
-              'end',
-            )
-          }
-        />
-      ) : null}
-      {convoy.status !== 'active' && can(myRole, 'deleteConvoy') ? (
-        <Button
-          title="Kolonne löschen"
-          variant="ghost"
-          loading={busy === 'delete'}
-          onPress={() =>
-            confirm(
-              `„${convoy.name}“ löschen?`,
-              'Die Kolonne verschwindet bei allen Teilnehmenden.',
-              'Löschen',
-              async () => {
-                expectExit();
-                await convoyApi.remove(convoyId);
-                router.dismissTo('/');
-              },
-              'delete',
-            )
-          }
-        />
-      ) : null}
-      {can(myRole, 'leave') ? (
-        <Button
-          title="Kolonne verlassen"
-          variant="ghost"
-          loading={busy === 'leave'}
-          onPress={() =>
-            confirm(
-              'Kolonne verlassen?',
-              'Dein Standort wird sofort nicht mehr geteilt.',
-              'Verlassen',
-              async () => {
-                expectExit();
-                await convoyApi.leave(convoyId);
-                router.dismissTo('/');
-              },
-              'leave',
-            )
-          }
+          onPress={() => confirmEndTrip(members.length, () => run('end', () => convoyApi.end(convoyId)))}
         />
       ) : null}
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  loading: { flex: 1, backgroundColor: colors.background },
-  headerButton: { minHeight: MIN_TOUCH, justifyContent: 'center', paddingRight: spacing.md },
-  headerButtonText: { color: colors.text, fontSize: 17 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  status: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  roleInfo: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: MIN_TOUCH },
-  info: { color: colors.textMuted, fontSize: 18 },
-  mapWrapper: { height: 180, borderRadius: 16, overflow: 'hidden' },
-  map: { flex: 1 },
-  markerIcon: { fontSize: 24 },
-  waypoint: { color: colors.text, fontSize: 15 },
-  invite: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
-  qr: { padding: spacing.sm, backgroundColor: '#FFFFFF', borderRadius: 12 },
-  codeBox: { flex: 1, gap: spacing.sm },
-  code: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: 4 },
-});
+const createStyles = ({ colors, fonts }: StyleTokens) =>
+  StyleSheet.create({
+    loading: { flex: 1, backgroundColor: colors.background },
+    headerButton: { minHeight: MIN_TOUCH, justifyContent: 'center', paddingRight: spacing.md },
+    headerButtonText: { color: colors.text, fontSize: 17, fontFamily: fonts.regular },
+    headerActions: { flexDirection: 'row', alignItems: 'center' },
+    headerAction: { minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+    headerActionIcon: { color: colors.text, fontSize: 20, fontFamily: fonts.extrabold },
+    headerActionCaption: { color: colors.textMuted, fontSize: 10, fontFamily: fonts.semibold },
+    row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    status: { color: colors.text, fontSize: 17, fontFamily: fonts.bold },
+    mapWrapper: { height: 180, borderRadius: 16, overflow: 'hidden' },
+    map: { flex: 1 },
+    markerIcon: { fontSize: 24 },
+    waypoint: { color: colors.text, fontSize: 15, fontFamily: fonts.regular },
+    trip: { color: colors.text, fontSize: 15, fontFamily: fonts.regular },
+  });
