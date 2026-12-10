@@ -7,8 +7,11 @@ const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.EXPO
 
 export const isSupabaseConfigured = /^https?:\/\//.test(url) && key.length > 0;
 
+export const supabaseUrl = isSupabaseConfigured ? url : 'http://localhost:54321';
+export const supabaseKey = isSupabaseConfigured ? key : 'missing-key';
+
 // Ohne Konfiguration zeigt die App einen Hinweis-Screen; der Platzhalter verhindert nur einen Absturz beim Import.
-export const supabase = createClient(isSupabaseConfigured ? url : 'http://localhost:54321', isSupabaseConfigured ? key : 'missing-key', {
+export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,

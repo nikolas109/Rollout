@@ -35,8 +35,9 @@ import { mapSchemeProps } from '@/lib/mapStyle';
 import { MIN_TOUCH, palettes, spacing } from '@/lib/theme';
 import { MapThemeScope, useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 import { confirmEndTrip, confirmStartTrip } from '@/lib/tripConfirm';
-import { DebugMode, DebugTag } from '@/lib/debug';
+import { DebugMode, DebugTag, useDebug } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
+import { startDemoFleetTrip } from '@/services/demoFleetService';
 
 function BackHome() {
   const styles = useStyles(createStyles);
@@ -110,6 +111,7 @@ export default function Lobby() {
   const [busy, setBusy] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const previousStatus = useRef<string | null>(null);
+  const { enabled: debugEnabled } = useDebug();
 
   const status = bundle?.convoy.status ?? null;
 
@@ -204,6 +206,8 @@ export default function Lobby() {
   }
 
   const region = regionForPoints([...waypoints, ...routeLine]);
+  const meetupWaypoint = waypoints.find((w) => w.type === 'meetup') ?? waypoints[0];
+  const meetup = meetupWaypoint ? { lat: meetupWaypoint.lat, lng: meetupWaypoint.lng } : (routeLine[0] ?? null);
 
   return (
     <Screen>
@@ -281,6 +285,32 @@ export default function Lobby() {
           loading={busy === 'start'}
           accessibilityHint="Startet die Standortfreigabe für alle Teilnehmenden"
           onPress={() => confirmStartTrip(members.length, () => run('start', () => convoyApi.start(convoyId)))}
+        />
+      ) : null}
+      {debugEnabled && convoy.status === 'planned' && can(myContext, 'startEnd') && inviteCode && meetup ? (
+        <Button
+          title="Fahrt im Demo-Modus starten"
+          icon="🧪"
+          variant="secondary"
+          loading={busy === 'demoFleet'}
+          disabled={busy !== null}
+          accessibilityHint="Fünf virtuelle Fahrer tauchen rund um den Treffpunkt auf, sammeln sich dort und fahren gemeinsam zum Ziel"
+          onPress={() =>
+            Alert.alert(
+              '🧪 Fahrt im Demo-Modus starten?',
+              'Niklas, Dave, Julian, Maxi und Yannic treten der Kolonne bei, tauchen in Straßen bis 1 km um den Treffpunkt auf, fahren dorthin, warten aufeinander und fahren dann gemeinsam zum Ziel. Die Fahrt startet für alle Teilnehmenden.',
+              [
+                { text: 'Abbrechen', style: 'cancel' },
+                {
+                  text: 'Demo starten',
+                  onPress: () =>
+                    run('demoFleet', () =>
+                      startDemoFleetTrip({ convoyId, inviteCode, meetup, startTrip: () => convoyApi.start(convoyId) }),
+                    ),
+                },
+              ],
+            )
+          }
         />
       ) : null}
       {convoy.status === 'planned' && !can(myContext, 'startEnd') ? (
