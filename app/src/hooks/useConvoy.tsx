@@ -173,6 +173,8 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   const routeLineRef = useRef<LatLng[]>([]);
   const demoDriverRef = useRef<DemoDriver | null>(null);
   const demoModeRef = useRef<DemoMode | null>(null);
+  // Status für Realtime-Handler, die nicht bei jedem Statuswechsel neu registriert werden
+  const statusRef = useRef<string | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitExpectedRef = useRef(false);
@@ -224,6 +226,20 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   useEffect(() => {
     demoModeRef.current = demoMode;
   }, [demoMode]);
+  // Nach dem Ende einer Fahrt (ended, planned, null) bleibt nichts aus ihr übrig: keine Positionen (NFA-04),
+  // kein Demo-Modus (endet mit der Fahrt). Pausieren ändert den Status nicht und behält beides.
+  // Angepasst während des Renderns statt im Effekt (kein Zwischenrender mit altem Stand). Geleert wird bei jedem
+  // Statuswechsel, also auch beim Start der nächsten Fahrt: Ein Broadcast, der zwischen diesem Render und dem
+  // Setzen von statusRef noch durchkommt, gelangt so nicht in die neue Fahrt.
+  const [prevStatus, setPrevStatus] = useState(status);
+  if (status !== prevStatus) {
+    setPrevStatus(status);
+    setPositions((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    if (status !== 'active') setDemoMode(null);
+  }
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
   useEffect(() => {
     for (const ban of bundle?.bans ?? []) bannedNamesRef.current.set(ban.user_id, ban.display_name);
   }, [bundle?.bans]);
@@ -293,6 +309,8 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
       channel = created;
       created
         .on('broadcast', { event: 'pos' }, ({ payload }) => {
+          // Senderechte prüft Realtime nur beim Beitritt; späte Broadcasts nach Fahrtende nicht übernehmen
+          if (statusRef.current !== 'active') return;
           if (!isPositionPayload(payload) || payload.user_id === userId || !membersRef.current[payload.user_id]) return;
           setPositions((prev) => ({
             ...prev,
@@ -357,17 +375,23 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   // Letzte bekannte Positionen aus der DB, damit später Beitretende sofort alle sehen (7.1 Punkt 2)
   useEffect(() => {
     if (status !== 'active') return;
+    let cancelled = false;
     fetchPositions(convoyId)
-      .then((rows) =>
+      .then((rows) => {
+        // Antwort trifft nach Fahrtende ein: nicht in den geleerten Stand mischen
+        if (cancelled) return;
         setPositions((prev) => {
           const next = { ...prev };
           for (const row of rows) {
             if (row.userId !== userId && (!next[row.userId] || next[row.userId].lastSeen < row.lastSeen)) next[row.userId] = row;
           }
           return next;
-        }),
-      )
+        });
+      })
       .catch((e) => console.warn('Positionen konnten nicht geladen werden', errorMessage(e)));
+    return () => {
+      cancelled = true;
+    };
   }, [convoyId, userId, status]);
 
   // Eigenen Standort nur während aktiver Fahrt und nicht pausierter Freigabe erfassen und teilen (FA-08, FA-16, NFA-04)
