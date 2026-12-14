@@ -3,13 +3,16 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import {
   createDemoFleet,
   DEMO_FLEET_DRIVERS,
+  DEMO_SPAWN_MIN_M,
+  DEMO_SPAWN_RADIUS_AROUND_USER_M,
+  DEMO_SPAWN_RADIUS_M,
   demoFleetPosition,
   randomPointNear,
   stepDemoFleet,
   type DemoFleetDriver,
   type DemoFleetVehicle,
 } from '@/domain/demoFleet';
-import { fromLngLat, pointAlongPolyline, polylineLengthMeters, projectOntoPolyline, type LatLng } from '@/domain/geo';
+import { fromLngLat, haversineMeters, pointAlongPolyline, polylineLengthMeters, projectOntoPolyline, type LatLng } from '@/domain/geo';
 import { supabaseKey, supabaseUrl } from '@/lib/supabase';
 import { VEHICLE_COLORS } from '@/lib/theme';
 import { calculateRoute } from './routingService';
@@ -27,8 +30,12 @@ const PERSIST_EVERY_MS = 25_000;
 const POLL_EVERY_MS = 5_000;
 /** So oft wird ein neuer Zufallspunkt probiert, wenn der Routing-Dienst für einen Punkt keine Straße findet */
 const SPAWN_ATTEMPTS = 4;
-/** Längere Anfahrtswege werden nur genommen, wenn kein kürzerer gefunden wurde */
+/**
+ * Anfahrtswege bis zu dieser Länge oder bis zum 1,5-fachen der Luftlinie (Spawnpunkt → Treffpunkt) werden sofort
+ * genommen; längere nur, wenn kein passender gefunden wurde
+ */
 const MAX_APPROACH_M = 2500;
+const MAX_APPROACH_DETOUR = 1.5;
 const START_TIMEOUT_MS = 60_000;
 
 type Driver = DemoFleetDriver & { client: SupabaseClient; userId: string; channel?: RealtimeChannel };
@@ -73,16 +80,24 @@ async function login(profile: DemoFleetDriver, color: string, sessions: Record<s
   return { ...profile, client, userId };
 }
 
-/** Zufälliger Spawnpunkt in einer Straße nahe dem Treffpunkt samt Anfahrtsweg (erster Punkt der Route liegt auf der Straße). */
-async function findApproach(meetup: LatLng): Promise<LatLng[]> {
+/**
+ * Zufälliger Spawnpunkt in einer Straße samt Anfahrtsweg zum Treffpunkt (erster Punkt der Route liegt auf der Straße).
+ * Mit spawnCenter liegt der Zufallspunkt im Ring bis 2 km um diesen Punkt (eigener Standort), sonst bis 1 km um den Treffpunkt.
+ * Exportiert für Tests.
+ */
+export async function findApproach(meetup: LatLng, spawnCenter?: LatLng | null): Promise<LatLng[]> {
+  const center = spawnCenter ?? meetup;
+  const radiusM = spawnCenter ? DEMO_SPAWN_RADIUS_AROUND_USER_M : DEMO_SPAWN_RADIUS_M;
   let onRoad: LatLng[] | null = null;
   let fallback: LatLng[] | null = null;
   for (let attempt = 0; attempt < SPAWN_ATTEMPTS; attempt++) {
-    const route = await calculateRoute([randomPointNear(meetup), meetup]);
+    const start = randomPointNear(center, radiusM, DEMO_SPAWN_MIN_M);
+    const route = await calculateRoute([start, meetup]);
     const line = route.geometry.coordinates.map(fromLngLat);
     if (!route.approximate && line.length >= 2) {
-      // Kurze Anfahrt bevorzugen (Einbahnstraßen und Umwege können sonst mehrere Kilometer ergeben)
-      if (route.distance_m <= MAX_APPROACH_M) return line;
+      // Kurze Anfahrt bevorzugen (Einbahnstraßen und Umwege können sonst ein Vielfaches der Luftlinie ergeben);
+      // bei weit entferntem Treffpunkt ist ein entsprechend langer Weg gewollt
+      if (route.distance_m <= Math.max(MAX_APPROACH_M, MAX_APPROACH_DETOUR * haversineMeters(start, meetup))) return line;
       if (!onRoad || polylineLengthMeters(line) < polylineLengthMeters(onRoad)) onRoad = line;
     }
     fallback ??= line;
@@ -213,13 +228,16 @@ async function drive(drivers: Driver[], convoyId: string, approaches: LatLng[][]
 
 /**
  * Meldet die Demo-Fahrer an, lässt sie per Code beitreten, sucht für jeden einen Spawnpunkt in einer Straße
- * im Umkreis von 1 km um den Treffpunkt und startet dann über startTrip die Fahrt. Die Fahrzeuge fahren
- * zum Treffpunkt, warten dort aufeinander und fahren gemeinsam zum Ziel.
+ * im Ring von 250 m bis 2 km um spawnCenter (eigener Standort) und startet dann über startTrip die Fahrt.
+ * Ohne spawnCenter liegen die Spawnpunkte wie bisher 250 m bis 1 km um den Treffpunkt. Die Fahrzeuge fahren
+ * zum Treffpunkt, warten dort aufeinander und fahren gemeinsam zum Ziel. spawnCenter dient nur der Wahl der
+ * Spawnpunkte und wird weder gespeichert noch gesendet.
  */
 export async function startDemoFleetTrip(options: {
   convoyId: string;
   inviteCode: string;
   meetup: LatLng;
+  spawnCenter?: LatLng | null;
   startTrip: () => Promise<void>;
 }): Promise<void> {
   stopDemoFleet();
@@ -234,7 +252,7 @@ export async function startDemoFleetTrip(options: {
   }
   const approaches: LatLng[][] = [];
   // Nacheinander statt parallel, um das Anfragelimit des Routing-Dienstes zu schonen
-  while (approaches.length < drivers.length) approaches.push(await findApproach(options.meetup));
+  while (approaches.length < drivers.length) approaches.push(await findApproach(options.meetup, options.spawnCenter));
 
   await options.startTrip();
 

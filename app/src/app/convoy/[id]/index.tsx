@@ -11,7 +11,7 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { Card, ErrorText, Heading, Muted, Screen } from '@/components/ui';
 import { formatDate, formatDistance, formatDuration } from '@/domain/format';
-import { mapLocation, regionForPoints } from '@/domain/geo';
+import { mapLocation, regionForPoints, type LatLng } from '@/domain/geo';
 import {
   can,
   canManagePermissions,
@@ -38,6 +38,29 @@ import { confirmEndTrip, confirmStartTrip } from '@/lib/tripConfirm';
 import { DebugMode, DebugTag, useDebug } from '@/lib/debug';
 import { convoyApi } from '@/services/convoyService';
 import { startDemoFleetTrip } from '@/services/demoFleetService';
+import { getCurrentPosition } from '@/services/locationService';
+
+/** So lange wird beim Start der Demo-Kolonne höchstens auf den eigenen Standort gewartet */
+const DEMO_LOCATION_TIMEOUT_MS = 10_000;
+const DEMO_NO_LOCATION_NOTICE = 'Standort nicht verfügbar – Fahrer starten am Treffpunkt';
+
+/**
+ * Eigener Standort als Mittelpunkt für die Startpunkte der Demo-Fahrer (fragt bei Bedarf nach der Berechtigung).
+ * null bei verweigerter Berechtigung, Fehler oder Zeitüberschreitung. Wird nur dafür genutzt, nicht gespeichert.
+ */
+async function demoSpawnCenter(): Promise<LatLng | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), DEMO_LOCATION_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([getCurrentPosition({ ask: true }), timeout]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function BackHome() {
   const styles = useStyles(createStyles);
@@ -103,7 +126,7 @@ function roleInfo(context: PermissionContext): { title: string; message: string 
 /** Kolonnen-Lobby: Teilnehmende, Ziel, Code teilen, Fahrt starten (Screenfluss 8.2) */
 export default function Lobby() {
   const { userId } = useSession();
-  const { bundle, loading, error, myRole, myContext, convoyId, banner, dismissBanner, expectExit, connection } = useConvoy();
+  const { bundle, loading, error, myRole, myContext, convoyId, banner, dismissBanner, showBanner, expectExit, connection } = useConvoy();
   const routeLine = useRouteLine();
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
@@ -294,19 +317,21 @@ export default function Lobby() {
           variant="secondary"
           loading={busy === 'demoFleet'}
           disabled={busy !== null}
-          accessibilityHint="Fünf virtuelle Fahrer tauchen rund um den Treffpunkt auf, sammeln sich dort und fahren gemeinsam zum Ziel"
+          accessibilityHint="Fünf virtuelle Fahrer tauchen rund um deinen Standort auf, sammeln sich am Treffpunkt und fahren gemeinsam zum Ziel"
           onPress={() =>
             Alert.alert(
               '🧪 Fahrt im Demo-Modus starten?',
-              'Niklas, Dave, Julian, Maxi und Yannic treten der Kolonne bei, tauchen in Straßen bis 1 km um den Treffpunkt auf, fahren dorthin, warten aufeinander und fahren dann gemeinsam zum Ziel. Die Fahrt startet für alle Teilnehmenden.',
+              'Niklas, Dave, Julian, Maxi und Yannic treten der Kolonne bei, tauchen in Straßen bis 2 km um deinen Standort auf (ohne Standort: bis 1 km um den Treffpunkt), fahren zum Treffpunkt, warten aufeinander und fahren dann gemeinsam zum Ziel. Die Fahrt startet für alle Teilnehmenden.',
               [
                 { text: 'Abbrechen', style: 'cancel' },
                 {
                   text: 'Demo starten',
                   onPress: () =>
-                    run('demoFleet', () =>
-                      startDemoFleetTrip({ convoyId, inviteCode, meetup, startTrip: () => convoyApi.start(convoyId) }),
-                    ),
+                    run('demoFleet', async () => {
+                      const spawnCenter = await demoSpawnCenter();
+                      if (!spawnCenter) showBanner(DEMO_NO_LOCATION_NOTICE, 'warning');
+                      await startDemoFleetTrip({ convoyId, inviteCode, meetup, spawnCenter, startTrip: () => convoyApi.start(convoyId) });
+                    }),
                 },
               ],
             )

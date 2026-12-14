@@ -5,6 +5,7 @@ import {
   DEMO_FLEET_DRIVERS,
   DEMO_SPACING_M,
   DEMO_SPAWN_MIN_M,
+  DEMO_SPAWN_RADIUS_AROUND_USER_M,
   DEMO_SPAWN_RADIUS_M,
   demoFleetDeparted,
   demoFleetPosition,
@@ -41,6 +42,22 @@ test('Spawnpunkte liegen im Ring zwischen Mindestabstand und 1 km um den Treffpu
   }
   expect(haversineMeters(MEETUP, randomPointNear(MEETUP, 1000, 250, () => 0))).toBeCloseTo(250, 0);
   expect(haversineMeters(MEETUP, randomPointNear(MEETUP, 1000, 250, () => 0.999999))).toBeCloseTo(1000, 0);
+});
+
+test('um den eigenen Standort liegen Spawnpunkte im Ring zwischen Mindestabstand und 2 km', () => {
+  expect(DEMO_SPAWN_RADIUS_AROUND_USER_M).toBe(2000);
+  expect(DEMO_SPAWN_RADIUS_M).toBe(1000);
+  expect(DEMO_SPAWN_MIN_M).toBe(250);
+  const user: LatLng = { lat: 52.52, lng: 13.405 };
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 500; i++) {
+    const d = haversineMeters(user, randomPointNear(user, 2000, 250, random));
+    expect(d).toBeGreaterThanOrEqual(249);
+    expect(d).toBeLessThanOrEqual(2001);
+  }
+  expect(haversineMeters(user, randomPointNear(user, 2000, 250, () => 0))).toBeCloseTo(250, 0);
+  expect(haversineMeters(user, randomPointNear(user, 2000, 250, () => 0.999999))).toBeCloseTo(2000, 0);
 });
 
 test('Fahrzeuge fahren zum Treffpunkt und warten dort, solange noch nicht alle angekommen sind', () => {

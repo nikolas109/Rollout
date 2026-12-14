@@ -1,6 +1,7 @@
 /**
- * Demo-Kolonne (nur im Debug-Modus): Fünf virtuelle Fahrer tauchen in Straßen rund um den Treffpunkt auf,
- * fahren dorthin, warten, bis alle angekommen sind, und fahren dann gemeinsam entlang der Hauptroute zum Ziel.
+ * Demo-Kolonne (nur im Debug-Modus): Fünf virtuelle Fahrer tauchen in Straßen bis 2 km um den eigenen Standort auf
+ * (ohne Standort bis 1 km um den Treffpunkt), fahren zum Treffpunkt, warten, bis alle angekommen sind, und fahren
+ * dann gemeinsam entlang der Hauptroute zum Ziel.
  * Reine Logik ohne Netzwerk, damit sie sich ohne Server testen lässt.
  */
 import { bearingDegrees, EARTH_RADIUS_M, pointAlongPolyline, polylineLengthMeters, type LatLng } from './geo';
@@ -15,9 +16,11 @@ export const DEMO_FLEET_DRIVERS: readonly DemoFleetDriver[] = [
   { name: 'Yannic', model: 'Mitsubishi Eclipse' },
 ];
 
-/** Spawnpunkte liegen höchstens so weit vom Treffpunkt entfernt (Luftlinie) */
+/** Spawnpunkte liegen höchstens so weit vom eigenen Standort entfernt (Luftlinie) */
+export const DEMO_SPAWN_RADIUS_AROUND_USER_M = 2000;
+/** Fallback ohne eigenen Standort: Spawnpunkte höchstens so weit vom Treffpunkt entfernt (Luftlinie) */
 export const DEMO_SPAWN_RADIUS_M = 1000;
-/** Mindestabstand zum Treffpunkt, damit die Anfahrt sichtbar ist */
+/** Mindestabstand zum Mittelpunkt des Spawnbereichs (eigener Standort oder Treffpunkt), damit die Anfahrt sichtbar ist */
 export const DEMO_SPAWN_MIN_M = 250;
 /** Tempo auf dem Weg zum Treffpunkt (Stadtverkehr) */
 export const DEMO_APPROACH_SPEED_MPS = 40 / 3.6;
