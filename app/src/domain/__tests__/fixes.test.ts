@@ -4,13 +4,13 @@ import { regionForPoints, type LatLng } from '../geo';
 import { parseInvitePayload } from '../invite';
 
 describe('B-2: parseInvitePayload mit kaputter %-Kodierung', () => {
-  test.each(['convoyconnect://join?code=%E0%A4%A', 'https://x.de/join?code=%', 'convoyconnect://join?code=%ZZ'])('%s → null statt URIError', (data) => {
+  test.each(['rollout://join?code=%E0%A4%A', 'https://x.de/join?code=%', 'rollout://join?code=%ZZ'])('%s → null statt URIError', (data) => {
     expect(() => parseInvitePayload(data)).not.toThrow();
     expect(parseInvitePayload(data)).toBeNull();
   });
 
   test('gültige Kodierung funktioniert weiterhin', () => {
-    expect(parseInvitePayload('convoyconnect://join?code=K7X%202QP')).toBe('K7X2QP');
+    expect(parseInvitePayload('rollout://join?code=K7X%202QP')).toBe('K7X2QP');
   });
 });
 

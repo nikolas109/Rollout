@@ -88,7 +88,7 @@ jest.mock('react-native-safe-area-context', () => jest.requireActual('react-nati
 jest.mock('react-native-qrcode-svg', () => () => null);
 jest.mock('expo-linking', () => ({ createURL: (path: string) => `exp://test/--/${path}` }));
 
-const STORAGE_KEY = 'convoyconnect.colorScheme';
+const STORAGE_KEY = 'rollout.colorScheme';
 const COLOGNE = { lat: 50.94, lng: 6.96 };
 /** Sonnenuntergang Köln am 21.06.2026 laut NOAA: 19:50 UTC (siehe domain/__tests__/sun.test.ts) */
 const BEFORE_SUNSET = Date.parse('2026-06-21T19:44:00Z');

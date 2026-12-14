@@ -63,7 +63,7 @@ jest.mock('@/lib/supabase', () => ({
 jest.mock('@/services/convoyService', () => ({ fetchMyConvoys: jest.fn(async () => []) }));
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 
-const STORAGE_KEY = 'convoyconnect.colorScheme';
+const STORAGE_KEY = 'rollout.colorScheme';
 const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
 const settle = () => act(async () => {});
 

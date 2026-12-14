@@ -19,7 +19,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStyles, type StyleTokens } from '@/lib/themeContext';
 
-const STORAGE_KEY = 'convoyconnect.debug';
+const STORAGE_KEY = 'rollout.debug';
 const MEASURE_EVERY_MS = 800;
 /** Buttons mit weniger Höhenunterschied gelten als eine Zeile (dann zählt links → rechts) */
 const ROW_TOLERANCE = 12;

@@ -23,7 +23,7 @@ import { calculateRoute } from './routingService';
  * Der Dienst läuft unabhängig vom Bildschirm weiter und endet, sobald die Fahrt beendet wird.
  */
 
-const SESSIONS_KEY = 'convoyconnect.demoFleet.sessions';
+const SESSIONS_KEY = 'rollout.demoFleet.sessions';
 const TICK_MS = 1000;
 const BROADCAST_EVERY_TICKS = 2;
 const PERSIST_EVERY_MS = 25_000;
@@ -53,7 +53,7 @@ async function loadSessions(): Promise<Record<string, string>> {
 /** Anmeldung eines Fahrers; gespeicherte Sitzungen werden wiederverwendet, damit nicht bei jeder Demo neue Nutzer entstehen. */
 async function login(profile: DemoFleetDriver, color: string, sessions: Record<string, string>): Promise<Driver> {
   const client = createClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false, storageKey: `convoyconnect.demo.${profile.name}` },
+    auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false, storageKey: `rollout.demo.${profile.name}` },
   });
   client.auth.onAuthStateChange((_event, session) => {
     if (!session?.refresh_token || sessions[profile.name] === session.refresh_token) return;

@@ -11,7 +11,7 @@ import { MapThemeScope, ThemeProvider, useStyles, useTheme, type StyleTokens } f
 let mockSystemScheme: 'light' | 'dark' | null = 'light';
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({ __esModule: true, default: () => mockSystemScheme }));
 
-const STORAGE_KEY = 'convoyconnect.colorScheme';
+const STORAGE_KEY = 'rollout.colorScheme';
 const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
 
 /** Zeigt Wahl und wirksames Schema; Tasten zum Umschalten ohne neu zu mounten */

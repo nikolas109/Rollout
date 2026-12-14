@@ -1,4 +1,4 @@
--- ConvoyConnect – Feinschliff: Schnellstatus (FA-14), Freigabe pausieren (FA-16),
+-- Rollout – Feinschliff: Schnellstatus (FA-14), Freigabe pausieren (FA-16),
 -- Führungs-/Schlussfahrzeug (FA-15) und Ersteller-Rolle übertragen (US-E-06).
 
 alter table public.convoy_members

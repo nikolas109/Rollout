@@ -8,7 +8,7 @@ import { Card, Heading, Muted } from './ui';
 
 /**
  * Einladungslink, der zur laufenden Umgebung passt: in Expo Go exp://…/--/join?code=…,
- * in einer eigenen App-Version convoyconnect://join?code=… – so öffnet auch die normale Handykamera den Beitritt.
+ * in einer eigenen App-Version rollout://join?code=… – so öffnet auch die normale Handykamera den Beitritt.
  */
 export function inviteUrl(code: string): string {
   return Linking.createURL('join', { queryParams: { code } });
@@ -18,7 +18,7 @@ export function inviteUrl(code: string): string {
 export function InviteCard({ code, convoyName }: { code: string; convoyName: string }) {
   const styles = useStyles(createStyles);
   const share = () =>
-    Share.share({ message: `Komm mit zur Ausfahrt „${convoyName}“ in ConvoyConnect! Code: ${code}\n${inviteUrl(code)}` });
+    Share.share({ message: `Komm mit zur Ausfahrt „${convoyName}“ in Rollout! Code: ${code}\n${inviteUrl(code)}` });
 
   return (
     <Card>

@@ -65,7 +65,7 @@ jest.mock('@/lib/supabase', () => ({
 jest.mock('@/services/convoyService', () => ({ fetchMyConvoys: jest.fn(async () => []) }));
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 
-const STORAGE_KEY = 'convoyconnect.colorScheme';
+const STORAGE_KEY = 'rollout.colorScheme';
 const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
 const settle = () => act(async () => {});
 
@@ -229,7 +229,7 @@ describe('N2: kein Aufblitzen des Systemschemas beim Start', () => {
 
 describe('N6: Debug-Overlay nutzt die Schrift aus dem Theme', () => {
   test('bei Ladefehler die Systemschrift statt einer nicht geladenen Familie', async () => {
-    await AsyncStorage.setItem('convoyconnect.debug', '1');
+    await AsyncStorage.setItem('rollout.debug', '1');
     await render(
       <ThemeProvider systemFonts>
         <DebugProvider>{null}</DebugProvider>
@@ -240,7 +240,7 @@ describe('N6: Debug-Overlay nutzt die Schrift aus dem Theme', () => {
   });
 
   test('geladen: Source Sans 3', async () => {
-    await AsyncStorage.setItem('convoyconnect.debug', '1');
+    await AsyncStorage.setItem('rollout.debug', '1');
     await render(
       <ThemeProvider>
         <DebugProvider>{null}</DebugProvider>

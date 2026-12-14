@@ -1,4 +1,4 @@
--- ConvoyConnect – Grundschema (KONZEPT_V2.md, Abschnitt 7.3)
+-- Rollout – Grundschema (KONZEPT_V2.md, Abschnitt 7.3)
 --
 -- Sicherheitsprinzip (US-R-01): Lesen ist per Row Level Security auf Kolonnenmitglieder beschränkt.
 -- Alle schreibenden Aktionen auf Kolonnen, Mitglieder, Wegpunkte und Events laufen ausschließlich über

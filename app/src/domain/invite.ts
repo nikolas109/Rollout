@@ -1,4 +1,4 @@
-export const INVITE_LINK_PREFIX = 'convoyconnect://join?code=';
+export const INVITE_LINK_PREFIX = 'rollout://join?code=';
 
 /** Code-Eingabe tolerant gegenüber Groß-/Kleinschreibung, Leer- und Trennzeichen (ISO 9241-110). */
 export function normalizeInviteCode(input: string): string {

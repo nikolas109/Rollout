@@ -91,8 +91,8 @@ describe('AK 2: app/app.json (iOS-Metadaten)', () => {
     expect(typeof expo.ios?.buildNumber).toBe('string');
     expect(expo.ios?.buildNumber).toBe('1');
     expect(expo.ios?.config?.usesNonExemptEncryption).toBe(false);
-    expect(expo.ios?.bundleIdentifier).toBe('de.convoyconnect.app');
-    expect(expo.scheme).toBe('convoyconnect');
+    expect(expo.ios?.bundleIdentifier).toBe('de.rollout.app');
+    expect(expo.scheme).toBe('rollout');
   });
 
   test('Grenzfall: buildNumber ist keine Zahl, usesNonExemptEncryption strikt boolean false, kein expo-dev-client', () => {

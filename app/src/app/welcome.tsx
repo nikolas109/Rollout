@@ -15,7 +15,7 @@ export default function Welcome() {
     <Screen>
       <Heading>🚗🚙🏎️ Gemeinsam ankommen</Heading>
       <Muted>
-        ConvoyConnect zeigt bei Kolonnenfahrten alle Fahrzeuge live auf einer Karte und navigiert dich nach einem Abriss mit
+        Rollout zeigt bei Kolonnenfahrten alle Fahrzeuge live auf einer Karte und navigiert dich nach einem Abriss mit
         zwei Taps zurück zur Gruppe.
       </Muted>
       <Card>

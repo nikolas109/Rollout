@@ -6,7 +6,7 @@ import { Appearance, useColorScheme } from 'react-native';
 import type { Scheme, SchemePreference } from '@/domain/sun';
 import { fonts as FONTS, palettes, SYSTEM_FONTS, type Fonts, type Palette } from '@/lib/theme';
 
-const STORAGE_KEY = 'convoyconnect.colorScheme';
+const STORAGE_KEY = 'rollout.colorScheme';
 /** Antwortet AsyncStorage nicht, startet die App nach dieser Frist mit „System“ statt leer zu bleiben */
 export const PREFERENCE_TIMEOUT_MS = 1000;
 

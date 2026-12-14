@@ -1,4 +1,4 @@
--- ConvoyConnect – Granulare Berechtigungen statt fester Rechtematrix
+-- Rollout – Granulare Berechtigungen statt fester Rechtematrix
 --
 -- Gespeicherte Rollen sind nur noch "owner" und "member". Der Ersteller (owner) vergibt jedes steuerbare
 -- Kolonnen-Feature einzeln pro Person (public.convoy_permissions). Wer mindestens ein Recht hat, wird in der App

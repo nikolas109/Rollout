@@ -1,4 +1,4 @@
--- ConvoyConnect – Kolonne als dauerhafte Gruppe mit mehreren Fahrten (Issue #6)
+-- Rollout – Kolonne als dauerhafte Gruppe mit mehreren Fahrten (Issue #6)
 --
 -- Die Kolonne trägt weiterhin genau eine aktuelle Fahrt (status, Route, Wegpunkte). Damit gibt es pro Kolonne
 -- automatisch höchstens eine laufende Fahrt, und RLS, Realtime-Kanal und Positionen bleiben unverändert.

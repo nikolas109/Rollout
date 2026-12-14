@@ -1,4 +1,4 @@
--- ConvoyConnect – Sperrliste und persönliche Austrittshinweise
+-- Rollout – Sperrliste und persönliche Austrittshinweise
 --
 -- 1. Sperrliste (B-1): Wer entfernt wird, landet auf der Sperrliste der Kolonne und kann nicht mit demselben
 --    (dauerhaft gültigen) Einladungscode wieder beitreten. Wer freiwillig verlässt, wird nicht gesperrt.

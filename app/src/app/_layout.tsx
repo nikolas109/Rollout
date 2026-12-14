@@ -51,7 +51,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
       <DebugProvider>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <Stack screenOptions={screenOptions}>
-          <Stack.Screen name="index" options={{ title: 'ConvoyConnect' }} />
+          <Stack.Screen name="index" options={{ title: 'Rollout' }} />
           <Stack.Screen name="welcome" options={{ title: 'Willkommen', headerBackVisible: false }} />
           <Stack.Screen name="profile" options={{ title: 'Profil & Fahrzeug' }} />
           <Stack.Screen name="convoy/new" options={{ title: 'Kolonne erstellen' }} />

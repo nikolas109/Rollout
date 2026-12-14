@@ -1,5 +1,5 @@
 {
-  "name": "convoyconnect-simulator",
+  "name": "rollout-simulator",
   "private": true,
   "description": "Simulationsmodus (FA-17): virtuelle Fahrzeuge fahren entlang der Hauptroute einer Kolonne",
   "type": "module",

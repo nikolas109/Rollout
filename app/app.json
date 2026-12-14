@@ -1,22 +1,22 @@
 {
   "expo": {
-    "name": "ConvoyConnect",
-    "slug": "convoyconnect",
+    "name": "Rollout",
+    "slug": "rollout",
     "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "convoyconnect",
+    "scheme": "rollout",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "de.convoyconnect.app",
+      "bundleIdentifier": "de.rollout.app",
       "buildNumber": "1",
       "config": {
         "usesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "de.convoyconnect.app",
+      "package": "de.rollout.app",
       "adaptiveIcon": {
         "backgroundColor": "#141414",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -34,13 +34,13 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "ConvoyConnect teilt deinen Standort nur während einer aktiven Kolonnenfahrt mit den Mitfahrenden."
+          "locationWhenInUsePermission": "Rollout teilt deinen Standort nur während einer aktiven Kolonnenfahrt mit den Mitfahrenden."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "ConvoyConnect nutzt die Kamera nur zum Scannen von Einladungs-QR-Codes.",
+          "cameraPermission": "Rollout nutzt die Kamera nur zum Scannen von Einladungs-QR-Codes.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

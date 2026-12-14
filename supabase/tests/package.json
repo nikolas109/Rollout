@@ -1,5 +1,5 @@
 {
-  "name": "convoyconnect-db-tests",
+  "name": "rollout-db-tests",
   "private": true,
   "description": "Tests der Supabase-Migrationen und der Rechtematrix (RLS/RPCs) gegen PGlite",
   "type": "module",

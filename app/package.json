@@ -1,5 +1,5 @@
 {
-  "name": "convoyconnect-app",
+  "name": "rollout-app",
   "version": "0.4.0",
   "main": "expo-router/entry",
   "dependencies": {

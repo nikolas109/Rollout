@@ -1,4 +1,4 @@
-// ConvoyConnect-Simulator (FA-17, KONZEPT_V2.md 12.2): virtuelle Fahrzeuge treten einer Kolonne per Code bei
+// Rollout-Simulator (FA-17, KONZEPT_V2.md 12.2): virtuelle Fahrzeuge treten einer Kolonne per Code bei
 // und fahren nach dem Fahrtstart entlang der Hauptroute. Jedes Fahrzeug ist ein echter (anonymer) Nutzer –
 // es gelten also dieselben RLS-Regeln wie für die App.
 //

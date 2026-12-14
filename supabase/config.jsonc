@@ -4,7 +4,7 @@
   // https://supabase.com/docs/guides/local-development/cli/config
   // A string used to distinguish different Supabase projects on the same host. Defaults to the
   // working directory name when running `supabase init`.
-  "project_id": "convoyconnect",
+  "project_id": "rollout",
 
   "api": {
     "enabled": true,
@@ -286,11 +286,11 @@
       // Codes statt Links: In Expo Go funktionieren Bestätigungslinks nicht zuverlässig ("Konto sichern")
       "template": {
         "magic_link": {
-          "subject": "Dein ConvoyConnect-Anmeldecode",
+          "subject": "Dein Rollout-Anmeldecode",
           "content_path": "./supabase/templates/magic_link.html"
         },
         "email_change": {
-          "subject": "ConvoyConnect: Konto sichern",
+          "subject": "Rollout: Konto sichern",
           "content_path": "./supabase/templates/email_change.html"
         }
       },
