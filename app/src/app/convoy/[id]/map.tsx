@@ -9,11 +9,20 @@ import { ActionMenu, type MenuAction } from '@/components/ActionMenu';
 import { Banner } from '@/components/Banner';
 import { Button } from '@/components/Button';
 import { DemoPanel } from '@/components/DemoPanel';
+import { MainRouteBar } from '@/components/MainRouteBar';
 import { QuickStatusBar } from '@/components/QuickStatusBar';
 import { RoleBadge, VehicleAvatar } from '@/components/RoleBadge';
 import { WAYPOINT_ICON } from '@/components/RouteEditor';
 import { formatAgo, formatDistance, formatDuration, isStale } from '@/domain/format';
 import { fromLngLat, haversineMeters, mapLocation, projectOntoPolyline, regionForPoints, type LatLng } from '@/domain/geo';
+import {
+  airlineProgress,
+  arrivalAt,
+  nearestVehicle,
+  progressOnRoute,
+  progressScope,
+  remainingOnRoute,
+} from '@/domain/mainRoute';
 import {
   hasReachedTarget,
   nextStep,
@@ -25,6 +34,7 @@ import { can, canManagePermissions, canModerate, displayRole } from '@/domain/pe
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG, type QuickStatus } from '@/domain/quickStatus';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
+import { useMainRouteLocation, useMainRouteSteps, usePreparedMainRoute } from '@/hooks/useMainRouteSteps';
 import { useMapScheme } from '@/hooks/useMapScheme';
 import { STATUS_LABEL } from '@/lib/labels';
 import { mapSchemeProps } from '@/lib/mapStyle';
@@ -277,6 +287,39 @@ export default function LiveMap() {
     };
   }, [navTargetId, showBanner, stopNavigation]);
 
+  // Leiste zur gemeinsamen Hauptroute: Abbiegehinweise einmal je Routenversion, Restdistanz/ETA aus der gespeicherten Route
+  const mainSteps = useMainRouteSteps(convoy?.id, convoy?.route_updated_at, waypoints, convoy?.status === 'active');
+  const destination = waypoints.find((w) => w.type === 'destination');
+  const destLat = destination?.lat;
+  const destLng = destination?.lng;
+  const myLat = ownPosition?.lat;
+  const myLng = ownPosition?.lng;
+  // Geometrie und Hinweise einmal je Version vorbereiten; pro Positions-Update nur eine Projektion (Rechenzeit bei langen Routen)
+  const preparedRoute = usePreparedMainRoute(routeLine, mainSteps);
+  // Fortschritt gilt nur innerhalb derselben Fahrt und Routenversion (neue Fahrt am selben Rundkurs beginnt am Start)
+  const mainScope = convoy ? progressScope(convoy.id, convoy.route_updated_at, convoy.started_at, waypoints) : '';
+  const mainLocation = useMainRouteLocation(preparedRoute, mainScope, myLat, myLng);
+  const mainProgress = useMemo(() => {
+    if (myLat === undefined || myLng === undefined) return null;
+    if (!preparedRoute || !mainLocation) {
+      const target = destLat === undefined || destLng === undefined ? null : { lat: destLat, lng: destLng };
+      return airlineProgress({ lat: myLat, lng: myLng }, target);
+    }
+    const routeDistanceM = convoy?.route_distance_m ?? null;
+    const state = progressOnRoute(preparedRoute, mainLocation, routeDistanceM, convoy?.route_duration_s ?? null);
+    // Abseits der Route: kein Hinweis und keine ETA, die Entfernung zum Ziel bleibt sichtbar
+    return state.kind === 'offRoute' ? { ...state, remainingM: remainingOnRoute(preparedRoute, mainLocation, routeDistanceM) } : state;
+  }, [myLat, myLng, preparedRoute, mainLocation, convoy?.route_distance_m, convoy?.route_duration_s, destLat, destLng]);
+  const nearest =
+    me && userId
+      ? nearestVehicle(
+          me,
+          userId,
+          Object.values(positions).map((p) => ({ ...p, sharingPaused: !!membersById[p.userId]?.sharing_paused })),
+          now,
+        )
+      : null;
+
   const navLine = useMemo(() => navRoute?.geometry.coordinates.map(fromLngLat) ?? [], [navRoute]);
   const remainingM = navRoute && me ? Math.max(0, navRoute.distance_m - (projectOntoPolyline(me, navLine)?.distanceAlongM ?? 0)) : null;
   const upcoming = navRoute && me ? nextStep(navRoute.steps, navLine, me) : null;
@@ -507,6 +550,14 @@ export default function LiveMap() {
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
         <DemoPanel demo={demo} />
+        {/* Nur im normalen Fahrmodus: keine Einzel-Navigation, keine Auswahl, Freigabe aktiv, eigene Position bekannt */}
+        {mainProgress && convoy.status === 'active' && !navTargetId && !(selected && selectedMember) && !paused ? (
+          <MainRouteBar
+            state={mainProgress}
+            arrivalAt={mainProgress.kind === 'route' || mainProgress.kind === 'airline' ? arrivalAt(now, mainProgress.remainingS) : null}
+            nearestM={nearest?.distanceM ?? null}
+          />
+        ) : null}
         {navTargetId ? (
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>➜ Route zu {nameOf(navTargetId)}</Text>

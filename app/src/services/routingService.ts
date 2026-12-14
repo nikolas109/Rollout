@@ -1,9 +1,8 @@
 import { Linking, Platform } from 'react-native';
 import { haversineMeters, toLngLat, type LatLng } from '@/domain/geo';
+import { FALLBACK_SPEED_MPS } from '@/domain/mainRoute';
 import { supabase } from '@/lib/supabase';
 import type { RouteResult } from '@/lib/types';
-
-const FALLBACK_SPEED_MPS = 50 / 3.6;
 
 /** Fallback ohne Routing-Dienst: gerade Linie + geschätzte Fahrzeit (Risiko A3 / Abschnitt 13). */
 export function straightLineRoute(points: LatLng[]): RouteResult {

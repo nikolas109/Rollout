@@ -14,6 +14,24 @@ export function formatDistance(meters: number): string {
   return `${Math.round(meters / 1000)} km`;
 }
 
+/**
+ * Entfernung zum Vorlesen (Screenreader), gerundet wie formatDistance: „300 Meter“, „1,5 Kilometer“.
+ * dative: „in 300 Metern“, „in 12 Kilometern“.
+ */
+export function spokenDistance(meters: number, dative = false): string {
+  const text = formatDistance(meters);
+  if (text.endsWith(' km')) return `${text.slice(0, -3)} ${dative ? 'Kilometern' : 'Kilometer'}`;
+  if (text.endsWith(' m')) return `${text.slice(0, -2)} ${dative ? 'Metern' : 'Meter'}`;
+  return text;
+}
+
+/** Uhrzeit in Gerätezeit: „14:35“; ungültige Werte → „–“ */
+export function formatClock(ms: number): string {
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return '–';
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds)) return '–';
   const minutes = Math.max(1, Math.round(seconds / 60));
