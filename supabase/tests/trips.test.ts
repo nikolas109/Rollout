@@ -96,6 +96,14 @@ describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
   });
 
   test('mit dem Recht "planTrip" plant man die zweite Fahrt mit neuem Treffpunkt und Ziel', async () => {
+    // Ohne Sortierung nach created_at (in PGlite nicht eindeutig): Status-Events vorher/nachher vergleichen.
+    const statusEvents = () =>
+      rows<{ id: string; payload: { status: string; display_name: string } }>(
+        member,
+        `select id, payload from convoy_events where convoy_id = $1 and type = 'status'`,
+        [convoyId],
+      );
+    const known = new Set((await statusEvents()).map((e) => e.id));
     await rpc(db, planner, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip });
     const convoy = (
       await rows<{ status: string; started_at: string | null; ended_at: string | null; route_geometry: unknown }>(
@@ -108,12 +116,9 @@ describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
     const labels = await rows<{ label: string }>(member, 'select label from waypoints where convoy_id = $1 order by sequence', [convoyId]);
     assert.deepEqual(labels.map((w) => w.label), ['Bonn Hbf', 'Drachenfels']);
 
-    const event = await rows<{ payload: { status: string; display_name: string } }>(
-      member,
-      `select payload from convoy_events where convoy_id = $1 and type = 'status' order by created_at desc limit 1`,
-      [convoyId],
-    );
-    assert.deepEqual(event[0].payload, { status: 'planned', display_name: 'Sarah' });
+    const added = (await statusEvents()).filter((e) => !known.has(e.id));
+    assert.equal(added.length, 1);
+    assert.deepEqual(added[0].payload, { status: 'planned', display_name: 'Sarah' });
   });
 
   test('zweite Fahrt starten und beenden; alle vier fahren mit, zwei Fahrten im Verlauf', async () => {
@@ -122,15 +127,23 @@ describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
     await rpc(db, owner, 'end_convoy', { p_convoy: convoyId });
 
     assert.equal((await rows(owner, 'select * from positions where convoy_id = $1', [convoyId])).length, 0);
-    const trips = await rows<{ destination_label: string; participants: number }>(
+    // ended_at kann in PGlite für beide Fahrten gleich sein (Millisekunden): Inhalt reihenfolgeunabhängig
+    // vergleichen, Chronologie nur als "nicht später" prüfen.
+    const trips = await rows<{ destination_label: string; participants: number; ended_at: Date }>(
       owner,
-      'select destination_label, participants from trips where convoy_id = $1 order by ended_at',
+      'select destination_label, participants, ended_at from trips where convoy_id = $1',
       [convoyId],
     );
-    assert.deepEqual(trips, [
-      { destination_label: 'Nürburgring', participants: 3 },
-      { destination_label: 'Drachenfels', participants: 4 },
-    ]);
+    const byLabel = new Map(trips.map((t) => [t.destination_label, t]));
+    assert.equal(trips.length, 2);
+    assert.deepEqual(
+      ['Nürburgring', 'Drachenfels'].map((label) => ({ destination_label: label, participants: byLabel.get(label)?.participants })),
+      [
+        { destination_label: 'Nürburgring', participants: 3 },
+        { destination_label: 'Drachenfels', participants: 4 },
+      ],
+    );
+    assert.ok(byLabel.get('Nürburgring')!.ended_at.getTime() <= byLabel.get('Drachenfels')!.ended_at.getTime());
   });
 
   test('Verlauf ist nur lesbar, nicht direkt schreibbar', async () => {
