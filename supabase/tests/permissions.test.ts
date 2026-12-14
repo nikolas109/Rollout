@@ -135,13 +135,23 @@ describe('set_permission', () => {
   let ben: string;
   let outsider: string;
 
+  // Ohne Sortierung: created_at ist in PGlite nicht eindeutig (gleiche Millisekunde, zufällige id).
   const events = async () =>
     (
-      await db.query<{ created_by: string; payload: Record<string, unknown> }>(
-        `select created_by, payload from convoy_events where convoy_id = $1 and type = 'permission_changed' order by created_at, id`,
+      await db.query<{ id: string; created_by: string; payload: Record<string, unknown> }>(
+        `select id, created_by, payload from convoy_events where convoy_id = $1 and type = 'permission_changed'`,
         [convoy],
       )
     ).rows;
+
+  /** Führt change aus und liefert genau das eine dabei neu entstandene Event (sonst schlägt der Test fehl). */
+  const singleNewEvent = async (change: () => Promise<unknown>) => {
+    const known = new Set((await events()).map((e) => e.id));
+    await change();
+    const added = (await events()).filter((e) => !known.has(e.id));
+    assert.equal(added.length, 1);
+    return added[0];
+  };
 
   before(async () => {
     anna = await createUser(db, 'Anna');
@@ -151,36 +161,31 @@ describe('set_permission', () => {
   });
 
   test('Owner erteilt und entzieht alle 6 Rechte; jede Änderung erzeugt genau ein Event mit vollständiger Payload', async () => {
-    let expectedEvents = 0;
     for (const [i, permission] of PERMISSIONS.entries()) {
-      await setPermission(convoy, anna, permission, true);
-      expectedEvents++;
-      const list = await events();
-      assert.equal(list.length, expectedEvents);
-      assert.deepEqual(list.at(-1)!.payload, {
+      const event = await singleNewEvent(() => setPermission(convoy, anna, permission, true));
+      assert.deepEqual(event.payload, {
         user_id: anna,
         permission,
         granted: true,
         display_name: 'Anna',
         remaining: i + 1,
       });
-      assert.equal(list.at(-1)!.created_by, owner);
+      assert.equal(event.created_by, owner);
     }
     assert.equal((await permissionsOf(convoy, anna)).length, 6);
 
     for (const [i, permission] of PERMISSIONS.entries()) {
-      await setPermission(convoy, anna, permission, false);
-      expectedEvents++;
-      const list = await events();
-      assert.equal(list.length, expectedEvents);
-      assert.deepEqual(list.at(-1)!.payload, {
+      const event = await singleNewEvent(() => setPermission(convoy, anna, permission, false));
+      assert.deepEqual(event.payload, {
         user_id: anna,
         permission,
         granted: false,
         display_name: 'Anna',
         remaining: 5 - i,
       });
+      assert.equal(event.created_by, owner);
     }
+    assert.equal((await events()).length, 12);
     assert.deepEqual(await permissionsOf(convoy, anna), []);
   });
 
