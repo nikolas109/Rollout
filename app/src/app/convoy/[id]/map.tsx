@@ -31,9 +31,11 @@ import {
   type LastCalculation,
 } from '@/domain/navigation';
 import { can, canManagePermissions, canModerate, displayRole } from '@/domain/permissions';
+import type { MapOrientation } from '@/domain/followCamera';
 import { activeQuickStatus, QUICK_STATUS, VEHICLE_TAG, type QuickStatus } from '@/domain/quickStatus';
 import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
+import { useFollowCamera } from '@/hooks/useFollowCamera';
 import { useMainRouteLocation, useMainRouteSteps, usePreparedMainRoute } from '@/hooks/useMainRouteSteps';
 import { useMapScheme } from '@/hooks/useMapScheme';
 import { STATUS_LABEL } from '@/lib/labels';
@@ -52,22 +54,59 @@ let safetyNoticeShown = false;
 
 const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
-type RoundButtonProps = { icon: string; label: string; onPress: () => void; active?: boolean };
+type RoundButtonProps = {
+  icon: ReactNode;
+  label: string;
+  onPress: () => void;
+  /** Ausgeklappt (☰) */
+  active?: boolean;
+  /** Eingeschaltet (📍 im Folge-Modus) */
+  selected?: boolean;
+  disabled?: boolean;
+};
 
-function RoundButton({ icon, label, onPress, active }: RoundButtonProps) {
+function RoundButton({ icon, label, onPress, active, selected, disabled }: RoundButtonProps) {
   const styles = useStyles(createStyles);
+  const highlighted = active || selected;
+  const state = {
+    ...(active === undefined ? {} : { expanded: active }),
+    ...(selected === undefined ? {} : { selected }),
+    ...(disabled ? { disabled } : {}),
+  };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={active === undefined ? undefined : { expanded: active }}
+      accessibilityState={Object.keys(state).length ? state : undefined}
       onPress={onPress}
-      style={({ pressed }) => [styles.round, active && styles.roundActive, pressed && { opacity: 0.7 }]}
+      disabled={disabled}
+      style={({ pressed }) => [styles.round, highlighted && styles.roundActive, (pressed || disabled) && { opacity: disabled ? 0.4 : 0.7 }]}
     >
-      <Text style={[styles.roundIcon, active && styles.roundIconActive]}>{icon}</Text>
+      {typeof icon === 'string' ? <Text style={[styles.roundIcon, highlighted && styles.roundIconActive]}>{icon}</Text> : icon}
       <DebugTag label={label} />
     </Pressable>
   );
+}
+
+/** Kompassnadel: zeigt immer nach Kartennorden */
+function CompassNeedle({ cameraHeading }: { cameraHeading: number }) {
+  const styles = useStyles(createStyles);
+  return (
+    <View style={[styles.needle, { transform: [{ rotate: `${-cameraHeading}deg` }] }]}>
+      <Text style={styles.needleNorth}>N</Text>
+      <Text style={styles.needleArrow}>▲</Text>
+    </View>
+  );
+}
+
+function compassLabel(following: boolean, orientation: MapOrientation, cameraHeading: number): string {
+  if (following) {
+    return orientation === 'heading'
+      ? 'Karte in Fahrtrichtung ausgerichtet, tippen für Norden'
+      : 'Karte nach Norden ausgerichtet, tippen für Fahrtrichtung';
+  }
+  const normalized = ((cameraHeading % 360) + 360) % 360;
+  return Math.min(normalized, 360 - normalized) < 1 ? 'Karte nach Norden ausgerichtet' : 'Karte gedreht, tippen für Norden';
 }
 
 /** Inhalt eines Fahrzeug-Markers; Farben aus der Kartenpalette (MapThemeScope), nicht aus dem App-Theme (3.5) */
@@ -109,6 +148,8 @@ function VehicleMarker({
 }
 
 const ROUND_SIZE = MIN_TOUCH + 4;
+/** Höhe der Kamera-Buttons (Kompass, 📍) im unteren Stapel; das eigene Fahrzeug sitzt über dem Rest des Stapels */
+const CAMERA_BUTTONS_HEIGHT = 2 * ROUND_SIZE + spacing.sm;
 const TOOLS_ANIMATION_MS = 220;
 
 /** Button des ausklappbaren Menüs: gleitet beim Öffnen unter dem ☰-Button hervor nach unten */
@@ -155,6 +196,7 @@ export default function LiveMap() {
     }
   });
   const mapRef = useRef<MapView>(null);
+  const follow = useFollowCamera(mapRef, ownPosition, !!demo.mode);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [navTargetId, setNavTargetId] = useState<string | null>(null);
@@ -324,6 +366,11 @@ export default function LiveMap() {
   const remainingM = navRoute && me ? Math.max(0, navRoute.distance_m - (projectOntoPolyline(me, navLine)?.distanceAlongM ?? 0)) : null;
   const upcoming = navRoute && me ? nextStep(navRoute.steps, navLine, me) : null;
 
+  const showAll = () => {
+    follow.stopFollowing();
+    recenter();
+  };
+
   const recenter = () => {
     const points = [...Object.values(positions), ...(navLine.length ? navLine : [])].map(toCoord);
     if (points.length === 0) return;
@@ -333,17 +380,19 @@ export default function LiveMap() {
     });
   };
 
-  // Demo-Modus: Kamera hält alle Fahrzeuge im Bild, damit das Publikum mitverfolgen kann.
-  // Verschiebt jemand die Karte selbst, pausiert das Mitführen für 15 s.
+  // Demo-Modus: Kamera hält alle Fahrzeuge im Bild, damit das Publikum mitverfolgen kann – aber nur außerhalb
+  // des Folge-Modus (F1). Verschiebt jemand die Karte selbst, pausiert das Mitführen für 15 s.
   const recenterRef = useRef(recenter);
+  const followingRef = useRef(follow.following);
   const userPannedAt = useRef(0);
   useEffect(() => {
     recenterRef.current = recenter;
+    followingRef.current = follow.following;
   });
   useEffect(() => {
     if (!demo.mode) return;
     const timer = setInterval(() => {
-      if (Date.now() - userPannedAt.current > 15_000) recenterRef.current();
+      if (!followingRef.current && Date.now() - userPannedAt.current > 15_000) recenterRef.current();
     }, 3000);
     return () => clearInterval(timer);
   }, [demo.mode]);
@@ -403,7 +452,7 @@ export default function LiveMap() {
   if (!convoy || !userId) return <View style={styles.container} />;
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={follow.onMapLayout}>
       {/* Kein Header auf der Karte: Statusleiste nach Kartenmodus (A5), nur solange die Karte vorne liegt */}
       {focused ? <StatusBar style={mapScheme === 'dark' ? 'light' : 'dark'} /> : null}
       <MapView
@@ -412,9 +461,13 @@ export default function LiveMap() {
         initialRegion={initialRegion}
         {...mapSchemeProps(mapScheme)}
         toolbarEnabled={false}
-        showsCompass
+        // Eigener Kompass unten rechts statt des nativen (AK 12)
+        showsCompass={false}
+        onMapReady={follow.onMapReady}
+        onRegionChangeComplete={follow.onRegionChangeComplete}
         onPanDrag={() => {
           userPannedAt.current = Date.now();
+          follow.stopFollowing();
         }}
         onPress={() => setSelectedId(null)}
       >
@@ -530,7 +583,7 @@ export default function LiveMap() {
                   </SlideIn>
                 ) : null}
                 <SlideIn progress={toolsProgress} index={canEditRoute ? 3 : 2}>
-                  <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={recenter} />
+                  <RoundButton icon="🎯" label="Alle Fahrzeuge zeigen" onPress={showAll} />
                 </SlideIn>
                 <SlideIn progress={toolsProgress} index={canEditRoute ? 4 : 3}>
                   <RoundButton icon="⋯" label="Weitere Aktionen" onPress={() => setMenuOpen(true)} />
@@ -548,7 +601,25 @@ export default function LiveMap() {
       <DebugMode text={navTargetId ? `Navigation zu ${nameOf(navTargetId)}` : null} />
       <DebugMode text={selectedId ? `Auswahl: ${nameOf(selectedId)}` : null} />
 
-      <View style={[styles.bottom, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
+      <View
+        style={[styles.bottom, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}
+        pointerEvents="box-none"
+        onLayout={(e) => follow.setBottomHeight(Math.max(0, e.nativeEvent.layout.height - CAMERA_BUTTONS_HEIGHT))}
+      >
+        <View style={styles.cameraButtons} pointerEvents="box-none">
+          <RoundButton
+            icon={<CompassNeedle cameraHeading={follow.cameraHeading} />}
+            label={compassLabel(follow.following, follow.orientation, follow.cameraHeading)}
+            onPress={follow.pressCompass}
+          />
+          <RoundButton
+            icon="📍"
+            label={follow.following && me ? 'Folgen beenden' : 'Mir folgen'}
+            selected={follow.following && !!me}
+            disabled={!me}
+            onPress={follow.toggleFollowing}
+          />
+        </View>
         <DemoPanel demo={demo} />
         {/* Nur im normalen Fahrmodus: keine Einzel-Navigation, keine Auswahl, Freigabe aktiv, eigene Position bekannt */}
         {mainProgress && convoy.status === 'active' && !navTargetId && !(selected && selectedMember) && !paused ? (
@@ -681,6 +752,10 @@ const createStyles = ({ colors, fonts }: StyleTokens) =>
     roundActive: { borderWidth: 3, borderColor: colors.text },
     roundIconActive: { fontSize: 26, fontFamily: fonts.black },
     bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
+    cameraButtons: { alignSelf: 'flex-end', gap: spacing.sm, marginHorizontal: spacing.md },
+    needle: { alignItems: 'center' },
+    needleNorth: { color: colors.danger, fontSize: 11, lineHeight: 12, fontFamily: fonts.black },
+    needleArrow: { color: colors.text, fontSize: 16, lineHeight: 18, fontFamily: fonts.bold },
     panel: {
       margin: spacing.md,
       padding: spacing.lg,
