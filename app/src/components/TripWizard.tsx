@@ -122,7 +122,7 @@ function PointRow({ point, onRename, onRemove }: { point: Waypoint; onRename: (l
 export type WizardResult = { name: string; waypoints: Waypoint[]; route: RouteResult | null };
 
 /**
- * Geführter Assistent (Issue #5): pro Bildschirm genau eine Sache, Zurück/Weiter behalten alle Eingaben.
+ * Geführter Assistent: pro Bildschirm genau eine Sache, Zurück/Weiter behalten alle Eingaben.
  * mode "convoy": Kolonne anlegen inkl. Name und Einladen; mode "trip": neue Fahrt in bestehender Kolonne.
  * onSubmit liefert die Kolonnen-ID; onFinish führt danach in die Lobby.
  */

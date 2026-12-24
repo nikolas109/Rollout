@@ -1,7 +1,7 @@
 import { haversineMeters } from './geo';
 import type { Waypoint } from '@/lib/types';
 
-/** Geführter Ablauf zum Anlegen einer Kolonne bzw. Planen einer neuen Fahrt (Issue #5, US-E-01). */
+/** Geführter Ablauf zum Anlegen einer Kolonne bzw. Planen einer neuen Fahrt. */
 export type WizardMode = 'convoy' | 'trip';
 export type WizardStep = 'meetup' | 'destination' | 'stops' | 'name' | 'summary' | 'invite';
 
@@ -18,7 +18,7 @@ export const MIN_ROUTE_DISTANCE_M = 100;
 
 const STEPS: Record<WizardMode, WizardStep[]> = {
   convoy: ['meetup', 'destination', 'stops', 'name', 'summary', 'invite'],
-  // Neue Fahrt in bestehender Kolonne: kein Namensschritt, eingeladen ist schon (Issue #6)
+  // Neue Fahrt in bestehender Kolonne: kein Namensschritt, eingeladen ist schon
   trip: ['meetup', 'destination', 'stops', 'summary'],
 };
 

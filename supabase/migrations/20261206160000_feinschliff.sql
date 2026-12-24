@@ -1,5 +1,5 @@
--- Rollout – Feinschliff: Schnellstatus (FA-14), Freigabe pausieren (FA-16),
--- Führungs-/Schlussfahrzeug (FA-15) und Ersteller-Rolle übertragen (US-E-06).
+-- Rollout – Feinschliff: Schnellstatus, Freigabe pausieren,
+-- Führungs-/Schlussfahrzeug und Ersteller-Rolle übertragen.
 
 alter table public.convoy_members
   add column quick_status    text check (quick_status in ('fuel', 'break', 'breakdown')),
@@ -13,7 +13,7 @@ alter table public.convoy_events add constraint convoy_events_type_check
   check (type in ('route_changed', 'status', 'member_joined', 'member_left', 'member_removed', 'role_changed',
                   'quick_status', 'owner_transferred', 'vehicle_tag'));
 
--- FA-14, US-MI-05: jede Rolle, nur während der Fahrt; null hebt den Status auf
+-- jede Rolle, nur während der Fahrt; null hebt den Status auf
 create function public.set_quick_status(p_convoy uuid, p_status text)
 returns void
 language plpgsql security definer set search_path = ''
@@ -41,7 +41,7 @@ begin
 end;
 $$;
 
--- FA-16, US-MI-06: nur die eigene Freigabe; beim Pausieren verschwindet die gespeicherte Position sofort
+-- nur die eigene Freigabe; beim Pausieren verschwindet die gespeicherte Position sofort
 create function public.set_sharing_paused(p_convoy uuid, p_paused boolean)
 returns void
 language plpgsql security definer set search_path = ''
@@ -58,7 +58,7 @@ begin
 end;
 $$;
 
--- FA-15: Ersteller und Moderatoren markieren je ein Führungs- und ein Schlussfahrzeug; null entfernt die Markierung
+-- Ersteller und Moderatoren markieren je ein Führungs- und ein Schlussfahrzeug; null entfernt die Markierung
 create function public.set_vehicle_tag(p_convoy uuid, p_user uuid, p_tag text)
 returns void
 language plpgsql security definer set search_path = ''
@@ -84,7 +84,7 @@ begin
 end;
 $$;
 
--- US-E-06: genau ein Ersteller; die bisherige Person wird Moderator
+-- genau ein Ersteller; die bisherige Person wird Moderator
 create function public.transfer_ownership(p_convoy uuid, p_user uuid)
 returns void
 language plpgsql security definer set search_path = ''

@@ -37,7 +37,7 @@ export function positionOf(vehicle: SimVehicle, line: LatLng[]): LatLng & { head
   return { ...here, heading: bearingDegrees(here, ahead) };
 }
 
-/** Nach einer Routenänderung (FA-07) fährt das Fahrzeug von seiner aktuellen Position auf der neuen Route weiter. */
+/** Nach einer Routenänderung fährt das Fahrzeug von seiner aktuellen Position auf der neuen Route weiter. */
 export function reproject(vehicle: SimVehicle, oldLine: LatLng[], newLine: LatLng[]): SimVehicle {
   const here = pointAlongPolyline(oldLine, vehicle.progressM);
   return { ...vehicle, progressM: projectOntoPolyline(here, newLine)?.distanceAlongM ?? 0 };

@@ -1,4 +1,4 @@
-/** Schnellstatus (FA-14, US-MI-05): erscheint am Fahrzeug und verschwindet nach 10 Minuten. */
+/** Schnellstatus: erscheint am Fahrzeug und verschwindet nach 10 Minuten. */
 export type QuickStatus = 'fuel' | 'break' | 'breakdown';
 
 export const QUICK_STATUS: Record<QuickStatus, { icon: string; label: string }> = {

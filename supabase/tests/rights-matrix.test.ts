@@ -1,4 +1,4 @@
-// Rechte (Ersteller und Einzelrechte statt fester Rechtematrix) und Akzeptanzkriterien US-R-01, US-E-01..05, US-MI-01/07, US-MO-01..03.
+// Rechte (Ersteller und Einzelrechte statt fester Rechtematrix).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PGlite } from '@electric-sql/pglite';
@@ -35,7 +35,7 @@ after(async () => {
   await db?.close();
 });
 
-describe('Kolonne erstellen (FA-02, US-E-01)', () => {
+describe('Kolonne erstellen', () => {
   test('ohne Ziel wird abgelehnt', async () => {
     await rejects(
       rpc(db, owner, 'create_convoy', { p_name: 'Ohne Ziel', p_waypoints: [sampleWaypoints[0]] }),
@@ -81,7 +81,7 @@ describe('Kolonne erstellen (FA-02, US-E-01)', () => {
   });
 });
 
-describe('Beitreten per Code (FA-03, US-MI-01)', () => {
+describe('Beitreten per Code', () => {
   test('ungültiger Code liefert verständliche Fehlermeldung', async () => {
     await rejects(rpc(db, member, 'join_convoy', { p_code: 'ZZZZZZ' }), /Code ist ungültig/);
   });
@@ -124,7 +124,7 @@ describe('Lesezugriff (RLS)', () => {
   });
 });
 
-describe('Berechtigungen vergeben (FA-06, US-E-02)', () => {
+describe('Berechtigungen vergeben', () => {
   const grant = (actor: string, user: string, permission: string) =>
     rpc(db, actor, 'set_permission', { p_convoy: convoyId, p_user: user, p_permission: permission, p_granted: true });
 
@@ -145,12 +145,12 @@ describe('Berechtigungen vergeben (FA-06, US-E-02)', () => {
     await rejects(grant(owner, owner, 'invite'), /Ersteller/);
   });
 
-  test('wer das Recht "invite" hat, sieht den Einladungscode (US-MO-01)', async () => {
+  test('wer das Recht "invite" hat, sieht den Einladungscode', async () => {
     assert.equal(await count(helper, 'select * from convoy_invites'), 1);
   });
 });
 
-describe('Direkte Schreibzugriffe werden abgewiesen (US-R-01)', () => {
+describe('Direkte Schreibzugriffe werden abgewiesen', () => {
   test('Mitglied kann Kolonne/Route nicht direkt ändern', async () => {
     await rejects(
       asUser(db, member, (tx) => tx.query(`update convoys set name = 'gehackt' where id = $1`, [convoyId])),
@@ -181,7 +181,7 @@ describe('Direkte Schreibzugriffe werden abgewiesen (US-R-01)', () => {
   });
 });
 
-describe('Route ändern (FA-07, FA-10, US-MO-02)', () => {
+describe('Route ändern', () => {
   const newWaypoints = [{ type: 'destination', label: 'Raststätte X', lat: 50.6, lng: 7.05 }];
 
   test('Mitglied darf die Route nicht ändern', async () => {
@@ -201,7 +201,7 @@ describe('Route ändern (FA-07, FA-10, US-MO-02)', () => {
   });
 });
 
-describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', () => {
+describe('Fahrt starten, Positionen teilen, beenden', () => {
   const position = (user: string) =>
     asUser(db, user, (tx) =>
       tx.query(
@@ -277,7 +277,7 @@ describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', ()
     await rejects(rpc(db, owner, 'delete_convoy', { p_convoy: convoyId }), /zuerst beendet/);
   });
 
-  test('Beenden löscht Positionen, Mitglieder und Code bleiben (Issue #6)', async () => {
+  test('Beenden löscht Positionen, Mitglieder und Code bleiben', async () => {
     await rpc(db, owner, 'end_convoy', { p_convoy: convoyId });
     assert.equal(await count(owner, 'select * from positions'), 0);
     assert.equal(await count(owner, 'select * from convoy_invites where convoy_id = $1', [convoyId]), 1);
@@ -291,7 +291,7 @@ describe('Fahrt starten, Positionen teilen, beenden (FA-08, NFA-04, NFA-06)', ()
   });
 });
 
-describe('Mitglieder entfernen und verlassen (FA-09, US-MO-03, US-MI-07)', () => {
+describe('Mitglieder entfernen und verlassen', () => {
   let convoy: string;
   let secondMember: string;
 

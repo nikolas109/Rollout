@@ -11,7 +11,7 @@ export function useRouteLine(): LatLng[] {
 }
 
 /**
- * Kolonnenreihenfolge und Abriss-Status (FA-11) – der Abriss-Zustand wird jede Sekunde neu bewertet.
+ * Kolonnenreihenfolge und Abriss-Status – der Abriss-Zustand wird jede Sekunde neu bewertet.
  * onDetached wird mit den IDs aufgerufen, die in diesem Takt neu als "abgerissen" gelten.
  */
 export function useConvoyAnalysis(onDetached?: (userIds: string[]) => void): {

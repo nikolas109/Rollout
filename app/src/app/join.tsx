@@ -11,7 +11,7 @@ import { spacing } from '@/lib/theme';
 import { useStyles, type StyleTokens } from '@/lib/themeContext';
 import { convoyApi } from '@/services/convoyService';
 
-/** Beitreten per Code oder QR-Code (FA-03, US-MI-01); auch per Link rollout://join?code=… */
+/** Beitreten per Code oder QR-Code; auch per Link rollout://join?code=… */
 export default function JoinScreen() {
   const { session, profile } = useSession();
   const params = useLocalSearchParams<{ code?: string }>();

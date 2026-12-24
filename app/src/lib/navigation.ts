@@ -2,7 +2,7 @@ import { router, useNavigation } from 'expo-router';
 import { useCallback } from 'react';
 
 /**
- * Von der Live-Karte (oder einem anderen Screen der Kolonne) zurück in die Lobby (Issue #7).
+ * Von der Live-Karte (oder einem anderen Screen der Kolonne) zurück in die Lobby.
  * Arbeitet direkt auf dem Stack der Kolonne statt über einen Pfad im Root-Stack. Liegt die Lobby im Stack, geht es dorthin zurück;
  * sonst (Karte als erster Screen, z. B. nach Öffnen über einen Link) ersetzt die Lobby die Karte.
  */

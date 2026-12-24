@@ -7,7 +7,7 @@ export const EARTH_RADIUS_M = 6_371_000;
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
 
-/** Haversine-Distanz zwischen zwei GPS-Punkten in Metern (KONZEPT_V2.md 7.5, Schritt 1). */
+/** Haversine-Distanz zwischen zwei GPS-Punkten in Metern. */
 export function haversineMeters(a: LatLng, b: LatLng): number {
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
@@ -39,7 +39,7 @@ export type Projection = {
 };
 
 /**
- * Orthogonale Projektion eines Punktes auf eine Polylinie (KONZEPT_V2.md 7.5, Schritt 2).
+ * Orthogonale Projektion eines Punktes auf eine Polylinie.
  * Für die kurzen Segmente einer Autoroute genügt eine lokale äquirektanguläre Näherung.
  */
 export function projectOntoPolyline(point: LatLng, line: LatLng[]): Projection | null {

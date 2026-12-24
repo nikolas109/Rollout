@@ -1,4 +1,4 @@
-// Kartenmodus nach Sonnenstand (KONZEPT_V2.md 8.3: „blendet nachts nicht“). Rein und offline, ohne Paket.
+// Kartenmodus nach Sonnenstand („blendet nachts nicht“). Rein und offline, ohne Paket.
 
 /** Hell oder dunkel – für Oberfläche und Karten */
 export type Scheme = 'light' | 'dark';

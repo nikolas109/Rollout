@@ -1,4 +1,4 @@
-// Schnellstatus (FA-14), Freigabe pausieren (FA-16), Führungs-/Schlussfahrzeug (FA-15), Ersteller übertragen (US-E-06)
+// Schnellstatus, Freigabe pausieren, Führungs-/Schlussfahrzeug, Ersteller übertragen
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PGlite } from '@electric-sql/pglite';
@@ -34,7 +34,7 @@ after(async () => {
   await db?.close();
 });
 
-describe('Schnellstatus (FA-14)', () => {
+describe('Schnellstatus', () => {
   test('nur während der Fahrt', async () => {
     await assert.rejects(rpc(db, member, 'set_quick_status', { p_convoy: convoyId, p_status: 'fuel' }), /während der Fahrt/);
     await rpc(db, owner, 'start_convoy', { p_convoy: convoyId });
@@ -63,7 +63,7 @@ describe('Schnellstatus (FA-14)', () => {
   });
 });
 
-describe('Freigabe pausieren (FA-16)', () => {
+describe('Freigabe pausieren', () => {
   const writePosition = (user: string) =>
     asUser(db, user, (tx) =>
       tx.query(
@@ -95,7 +95,7 @@ describe('Freigabe pausieren (FA-16)', () => {
   });
 });
 
-describe('Führungs-/Schlussfahrzeug (FA-15)', () => {
+describe('Führungs-/Schlussfahrzeug', () => {
   test('Mitglieder ohne Recht "tagVehicles" dürfen keine Markierung setzen', async () => {
     await assert.rejects(
       rpc(db, member, 'set_vehicle_tag', { p_convoy: convoyId, p_user: member, p_tag: 'lead' }),
@@ -114,7 +114,7 @@ describe('Führungs-/Schlussfahrzeug (FA-15)', () => {
   });
 });
 
-describe('Ersteller-Rolle übertragen (US-E-06)', () => {
+describe('Ersteller-Rolle übertragen', () => {
   test('nur der Ersteller darf übertragen', async () => {
     await assert.rejects(
       rpc(db, tagger, 'transfer_ownership', { p_convoy: convoyId, p_user: tagger }),

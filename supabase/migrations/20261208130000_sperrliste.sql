@@ -124,7 +124,7 @@ begin
 end;
 $$;
 
--- FA-09, US-MO-03: wie bisher (Recht "removeMembers"), zusätzlich Sperre und persönlicher Hinweis
+-- wie bisher (Recht "removeMembers"), zusätzlich Sperre und persönlicher Hinweis
 create or replace function public.remove_member(p_convoy uuid, p_user uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -179,7 +179,7 @@ begin
 end;
 $$;
 
--- US-MI-07: wie bisher; zusätzlich Hinweis an die eigenen anderen Geräte
+-- wie bisher; zusätzlich Hinweis an die eigenen anderen Geräte
 create or replace function public.leave_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -200,7 +200,7 @@ begin
 end;
 $$;
 
--- US-E-05: wie bisher; alle Mitglieder erfahren, dass die Kolonne gelöscht wurde – auch der Ersteller selbst, damit
+-- wie bisher; alle Mitglieder erfahren, dass die Kolonne gelöscht wurde – auch der Ersteller selbst, damit
 -- seine anderen Geräte "gelöscht" statt "nicht mehr verfügbar" zeigen. Das löschende Gerät ignoriert den Hinweis
 -- (expectExit in der App).
 create or replace function public.delete_convoy(p_convoy uuid)

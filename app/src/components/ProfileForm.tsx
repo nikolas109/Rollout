@@ -6,7 +6,7 @@ import type { ProfileInput } from '@/lib/session';
 import { errorMessage } from '@/lib/supabase';
 import { VEHICLE_COLORS } from '@/lib/theme';
 
-/** Profil mit Anzeigename und Fahrzeugangaben (FA-01) */
+/** Profil mit Anzeigename und Fahrzeugangaben */
 export function ProfileForm({
   initial,
   submitLabel,

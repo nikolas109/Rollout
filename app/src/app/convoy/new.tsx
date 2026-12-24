@@ -5,7 +5,7 @@ import { useSession } from '@/lib/session';
 import { convoyApi } from '@/services/convoyService';
 
 /**
- * Kolonne Schritt für Schritt anlegen (FA-02, US-E-01, Issue #5):
+ * Kolonne Schritt für Schritt anlegen:
  * Treffpunkt → Ziel → Zwischenstopps → Name → Zusammenfassung → Einladen
  */
 export default function NewConvoy() {

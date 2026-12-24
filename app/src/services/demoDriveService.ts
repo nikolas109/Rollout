@@ -37,7 +37,7 @@ export function startDemoDrive(options: {
     const latestLine = options.getRouteLine();
     if (latestLine.length < 2) return;
     if (state && latestLine !== line && line.length >= 2) {
-      // Routenänderung (FA-07): von der aktuellen Position aus auf der neuen Route weiterfahren
+      // Routenänderung: von der aktuellen Position aus auf der neuen Route weiterfahren
       state = { ...state, progressM: progressOf(pointAlongPolyline(line, state.progressM), latestLine) };
     }
     line = latestLine;

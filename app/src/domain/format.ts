@@ -1,4 +1,4 @@
-/** Fahrzeuge ohne Positionsmeldung seit mehr als 15 s gelten als "Signal verloren" (FA-12). */
+/** Fahrzeuge ohne Positionsmeldung seit mehr als 15 s gelten als "Signal verloren". */
 export const STALE_AFTER_MS = 15_000;
 
 export function isStale(lastSeenMs: number, now: number, staleAfterMs = STALE_AFTER_MS): boolean {
@@ -67,7 +67,7 @@ function relativeLuminance(hex: string): number | null {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Kontrastverhältnis zweier Farben (#RRGGBB) nach WCAG 2.1, von 1 bis 21 (NFA-07). */
+/** Kontrastverhältnis zweier Farben (#RRGGBB) nach WCAG 2.1, von 1 bis 21. */
 export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
@@ -75,7 +75,7 @@ export function contrastRatio(a: string, b: string): number {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-/** Lesbare Textfarbe (schwarz/weiß) für eine Hintergrundfarbe nach WCAG-Luminanz (NFA-07). */
+/** Lesbare Textfarbe (schwarz/weiß) für eine Hintergrundfarbe nach WCAG-Luminanz. */
 export function contrastTextColor(hex: string): '#000000' | '#FFFFFF' {
   const luminance = relativeLuminance(hex);
   if (luminance === null) return '#FFFFFF';

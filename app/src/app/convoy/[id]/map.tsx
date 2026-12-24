@@ -161,7 +161,7 @@ function SlideIn({ progress, index, children }: { progress: Animated.Value; inde
 
 const DEMO_MODE_LABEL = { follow: 'Folgen', hold: 'Angehalten (Ampel)', catchUp: 'Aufholen' } as const;
 
-/** Live-Karte / Fahrmodus (FA-04, FA-05, FA-11, FA-12; Wireframe 8.3) */
+/** Live-Karte / Fahrmodus */
 export default function LiveMap() {
   useKeepAwake();
   const { userId } = useSession();
@@ -185,7 +185,7 @@ export default function LiveMap() {
   const { colors } = useTheme();
   const styles = useStyles(createStyles);
   const focused = useIsFocused();
-  // FA-11: Hinweis an das betroffene Mitglied, an den Ersteller und an alle mit dem Recht „Fahrt starten und beenden“
+  // Hinweis an das betroffene Mitglied, an den Ersteller und an alle mit dem Recht „Fahrt starten und beenden“
   // (sie entscheiden, ob die Gruppe wartet)
   const { now, ordered, gapStates, routeLine } = useConvoyAnalysis((detachedIds) => {
     if (userId && detachedIds.includes(userId)) {
@@ -245,7 +245,7 @@ export default function LiveMap() {
     if (convoy && convoy.status !== 'active') goToLobby();
   }, [convoy, goToLobby]);
 
-  // Android-Zurück-Taste führt in die Lobby, statt nichts zu tun oder die App zu schließen (Issue #7).
+  // Android-Zurück-Taste führt in die Lobby, statt nichts zu tun oder die App zu schließen.
   // Die Fahrt läuft dort weiter.
   useFocusEffect(
     useCallback(() => {
@@ -289,7 +289,7 @@ export default function LiveMap() {
     navInputs.current = { me, target, targetName: navTargetId ? nameOf(navTargetId) : '', route: navRoute };
   });
 
-  // Navigation zu beweglichem Ziel: Neuberechnung alle 30 s bzw. bei > 200 m Zielbewegung (US-MI-03)
+  // Navigation zu beweglichem Ziel: Neuberechnung alle 30 s bzw. bei > 200 m Zielbewegung
   useEffect(() => {
     if (!navTargetId) return;
     let cancelled = false;

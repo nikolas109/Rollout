@@ -19,7 +19,7 @@ import {
   type OwnPosition,
 } from '@/services/locationService';
 
-/** Broadcast alle 2–3 s, DB-Upsert alle 20–30 s (KONZEPT_V2.md 7.1) */
+/** Broadcast alle 2–3 s, DB-Upsert alle 20–30 s */
 export const BROADCAST_INTERVAL_MS = 2500;
 export const PERSIST_INTERVAL_MS = 25_000;
 
@@ -54,10 +54,10 @@ type ConvoyContextValue = {
   positions: Record<string, LivePosition>;
   ownPosition: OwnPosition | null;
   locationProblem: LocationProblem | null;
-  /** Verbindung des Realtime-Kanals (NFA-05) */
+  /** Verbindung des Realtime-Kanals */
   connection: Connection;
   demo: DemoControls;
-  /** Die eigene Person hat keinen Zugriff mehr auf die Kolonne (entfernt, gelöscht, anderswo verlassen, US-MO-03) */
+  /** Die eigene Person hat keinen Zugriff mehr auf die Kolonne (entfernt, gelöscht, anderswo verlassen) */
   removed: boolean;
   banner: Banner | null;
   dismissBanner: () => void;
@@ -226,7 +226,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
   useEffect(() => {
     demoModeRef.current = demoMode;
   }, [demoMode]);
-  // Nach dem Ende einer Fahrt (ended, planned, null) bleibt nichts aus ihr übrig: keine Positionen (NFA-04),
+  // Nach dem Ende einer Fahrt (ended, planned, null) bleibt nichts aus ihr übrig: keine Positionen,
   // kein Demo-Modus (endet mit der Fahrt). Pausieren ändert den Status nicht und behält beides.
   // Angepasst während des Renderns statt im Effekt (kein Zwischenrender mit altem Stand). Geleert wird bei jedem
   // Statuswechsel, also auch beim Start der nächsten Fahrt: Ein Broadcast, der zwischen diesem Render und dem
@@ -351,7 +351,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
           channelReadyRef.current = state === 'SUBSCRIBED';
           // realtime-js verbindet sich nach Abbrüchen selbst neu und meldet dann wieder SUBSCRIBED
           setConnection(state === 'SUBSCRIBED' ? 'online' : 'offline');
-          // Verpasste Änderungen nach (Re-)Connect nachladen (NFA-05). Bei CHANNEL_ERROR ebenfalls: Lehnt der Server
+          // Verpasste Änderungen nach (Re-)Connect nachladen. Bei CHANNEL_ERROR ebenfalls: Lehnt der Server
           // den Beitritt ab, weil man kein Mitglied mehr ist, erkennt das Neuladen den Austritt.
           if (state === 'SUBSCRIBED' || state === 'CHANNEL_ERROR') scheduleReload();
           if (err) console.warn('Realtime:', state, err.message);
@@ -394,7 +394,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
     };
   }, [convoyId, userId, status]);
 
-  // Eigenen Standort nur während aktiver Fahrt und nicht pausierter Freigabe erfassen und teilen (FA-08, FA-16, NFA-04)
+  // Eigenen Standort nur während aktiver Fahrt und nicht pausierter Freigabe erfassen und teilen
   const sharing = status === 'active' && !!myRole && !removed && !myPaused;
   const demoActive = sharing && demoMode !== null;
   useEffect(() => {
@@ -511,7 +511,7 @@ export function ConvoyProvider({ convoyId, userId, children }: { convoyId: strin
     [demoActive, demoMode],
   );
 
-  // Positionen existieren nur während einer aktiven Fahrt (NFA-04); pausierte Freigaben werden ausgeblendet (FA-16)
+  // Positionen existieren nur während einer aktiven Fahrt; pausierte Freigaben werden ausgeblendet
   const visiblePositions = useMemo(() => {
     if (status !== 'active') return NO_POSITIONS;
     const visible: Record<string, LivePosition> = {};

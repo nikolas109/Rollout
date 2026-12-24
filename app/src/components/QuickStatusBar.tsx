@@ -9,7 +9,7 @@ import { convoyApi } from '@/services/convoyService';
 
 const ORDER: QuickStatus[] = ['fuel', 'break', 'breakdown'];
 
-/** Schnellstatus mit einem Tipp senden bzw. wieder aufheben (FA-14, Wireframe 8.3). */
+/** Schnellstatus mit einem Tipp senden bzw. wieder aufheben. */
 export function QuickStatusBar({ convoyId, active }: { convoyId: string; active: QuickStatus | null }) {
   const styles = useStyles(createStyles);
   const [busy, setBusy] = useState(false);

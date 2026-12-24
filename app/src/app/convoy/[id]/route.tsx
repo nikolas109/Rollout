@@ -5,7 +5,7 @@ import { can } from '@/domain/permissions';
 import { useConvoy } from '@/hooks/useConvoy';
 import { convoyApi } from '@/services/convoyService';
 
-/** Ziel und Wegpunkte ändern – nur Ersteller und Personen mit dem Recht "editRoute" (FA-07, US-MO-02) */
+/** Ziel und Wegpunkte ändern – nur Ersteller und Personen mit dem Recht "editRoute" */
 export default function EditRoute() {
   const { bundle, myContext, convoyId } = useConvoy();
   if (!bundle) return null;

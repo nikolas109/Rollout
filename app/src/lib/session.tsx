@@ -13,7 +13,7 @@ type SessionContextValue = {
   /** E-Mail-Adresse eines gesicherten Kontos; null bei anonymen Konten */
   email: string | null;
   isAnonymous: boolean;
-  /** FA-01: anonyme Anmeldung + Profil mit Anzeigename und Fahrzeug */
+  /** anonyme Anmeldung + Profil mit Anzeigename und Fahrzeug */
   signInWithProfile: (input: ProfileInput) => Promise<void>;
   saveProfile: (input: ProfileInput) => Promise<void>;
   /** Konto sichern: E-Mail an das anonyme Konto hängen. true = Code wurde per E-Mail verschickt */

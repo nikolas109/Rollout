@@ -3,7 +3,7 @@ import { contrastTextColor, initials } from '@/domain/format';
 import { ROLE_ICON, ROLE_LABEL, type Role } from '@/domain/permissions';
 import { useStyles, useTheme, type StyleTokens } from '@/lib/themeContext';
 
-/** Rolle immer mit Icon und Text (US-R-02, NFA-07) */
+/** Rolle immer mit Icon und Text */
 export function RoleBadge({ role, compact }: { role: Role; compact?: boolean }) {
   const styles = useStyles(createStyles);
   return (
@@ -17,7 +17,7 @@ export function RoleBadge({ role, compact }: { role: Role; compact?: boolean }) 
 }
 
 /**
- * Fahrzeugsymbol mit Farbe und Initialen; ausgegraut bei verlorenem Signal (FA-12).
+ * Fahrzeugsymbol mit Farbe und Initialen; ausgegraut bei verlorenem Signal.
  * Farben aus der Palette, in der es gerendert wird: App-Theme in Listen, Kartenpalette auf der Karte (MapThemeScope).
  */
 export function VehicleAvatar({

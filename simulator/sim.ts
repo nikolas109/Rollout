@@ -1,4 +1,4 @@
-// Rollout-Simulator (FA-17, KONZEPT_V2.md 12.2): virtuelle Fahrzeuge treten einer Kolonne per Code bei
+// Rollout-Simulator: virtuelle Fahrzeuge treten einer Kolonne per Code bei
 // und fahren nach dem Fahrtstart entlang der Hauptroute. Jedes Fahrzeug ist ein echter (anonymer) Nutzer –
 // es gelten also dieselben RLS-Regeln wie für die App.
 //
@@ -124,7 +124,7 @@ async function main() {
   }
   console.log(`✅ Alle in der Kolonne ${convoyId}. Warte auf „Fahrt starten“ in der App …`);
 
-  // Kolonnen sind dauerhaft (Issue #6): Nach einer beendeten Fahrt wird auf die nächste geplante gewartet
+  // Kolonnen sind dauerhaft: Nach einer beendeten Fahrt wird auf die nächste geplante gewartet
   let state = await loadConvoy(drivers[0].client, convoyId);
   if (state.convoy.status === 'ended') console.log('🏁 Die letzte Fahrt ist beendet. Warte, bis eine neue Fahrt geplant und gestartet wird …');
   while (state.convoy.status !== 'active') {

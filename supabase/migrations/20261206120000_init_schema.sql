@@ -1,8 +1,8 @@
--- Rollout – Grundschema (KONZEPT_V2.md, Abschnitt 7.3)
+-- Rollout – Grundschema
 --
--- Sicherheitsprinzip (US-R-01): Lesen ist per Row Level Security auf Kolonnenmitglieder beschränkt.
+-- Sicherheitsprinzip: Lesen ist per Row Level Security auf Kolonnenmitglieder beschränkt.
 -- Alle schreibenden Aktionen auf Kolonnen, Mitglieder, Wegpunkte und Events laufen ausschließlich über
--- die RPC-Funktionen unten, die die Rechtematrix (Abschnitt 5.2) serverseitig prüfen. Direkte
+-- die RPC-Funktionen unten, die die Rechtematrix serverseitig prüfen. Direkte
 -- INSERT/UPDATE/DELETE-Rechte gibt es nur für das eigene Profil und die eigene Position.
 
 -- ---------------------------------------------------------------------------------------------------
@@ -21,7 +21,7 @@ create table public.convoys (
   id               uuid primary key default gen_random_uuid(),
   name             text not null check (char_length(btrim(name)) between 1 and 60),
   status           text not null default 'planned' check (status in ('planned', 'active', 'ended')),
-  -- GeoJSON-LineString der Hauptroute, einmalig vom Ersteller/Moderator berechnet (Abschnitt 7.1, Punkt 3)
+  -- GeoJSON-LineString der Hauptroute, einmalig vom Ersteller/Moderator berechnet
   route_geometry   jsonb,
   route_distance_m double precision,
   route_duration_s double precision,
@@ -65,7 +65,7 @@ create table public.waypoints (
 
 create unique index waypoints_one_destination on public.waypoints (convoy_id) where type = 'destination';
 
--- Nur die jeweils letzte Position (kein Verlauf, Abschnitt 11.2); wird beim Fahrtende gelöscht (NFA-04)
+-- Nur die jeweils letzte Position (kein Verlauf); wird beim Fahrtende gelöscht
 create table public.positions (
   convoy_id  uuid not null,
   user_id    uuid not null,
@@ -124,7 +124,7 @@ as $$
   );
 $$;
 
--- Standort darf nur bei aktiver Fahrt und nicht pausierter Freigabe geteilt werden (FA-08, FA-16, NFA-04)
+-- Standort darf nur bei aktiver Fahrt und nicht pausierter Freigabe geteilt werden
 create function public.can_share_position(p_convoy uuid)
 returns boolean
 language sql stable security definer set search_path = ''
@@ -276,7 +276,7 @@ as $$
   select p.display_name from public.profiles p where p.id = p_user;
 $$;
 
--- 6 Zeichen aus 32 eindeutig lesbaren Zeichen (ohne I, O, 0, 1); Zufall aus gen_random_uuid() (NFA-06)
+-- 6 Zeichen aus 32 eindeutig lesbaren Zeichen (ohne I, O, 0, 1); Zufall aus gen_random_uuid()
 create function public._new_invite_code()
 returns text
 language plpgsql volatile set search_path = ''
@@ -298,7 +298,7 @@ begin
 end;
 $$;
 
--- Ersetzt alle Wegpunkte; erwartet genau ein Ziel (FA-02: Ziel ist Pflicht)
+-- Ersetzt alle Wegpunkte; erwartet genau ein Ziel
 create function public._replace_waypoints(p_convoy uuid, p_waypoints jsonb)
 returns void
 language plpgsql security definer set search_path = ''
@@ -369,7 +369,6 @@ $$;
 -- RPCs (öffentliche API der App)
 -- ---------------------------------------------------------------------------------------------------
 
--- FA-02, US-E-01
 create function public.create_convoy(p_name text, p_waypoints jsonb, p_route jsonb default null)
 returns uuid
 language plpgsql security definer set search_path = ''
@@ -394,7 +393,7 @@ begin
 end;
 $$;
 
--- FA-03, US-MI-01: Beitritt immer als "Mitglied"; Code tolerant gegenüber Groß-/Kleinschreibung (8.4)
+-- Beitritt immer als "Mitglied"; Code tolerant gegenüber Groß-/Kleinschreibung
 create function public.join_convoy(p_code text)
 returns uuid
 language plpgsql security definer set search_path = ''
@@ -433,7 +432,6 @@ begin
 end;
 $$;
 
--- FA-08, US-E-03
 create function public.start_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -450,7 +448,7 @@ begin
 end;
 $$;
 
--- FA-08, US-E-04, NFA-04, NFA-06: Positionen löschen und Code ungültig machen
+-- Positionen löschen und Code ungültig machen
 create function public.end_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -470,7 +468,7 @@ begin
 end;
 $$;
 
--- US-E-05: nur wenn keine Fahrt läuft
+-- nur wenn keine Fahrt läuft
 create function public.delete_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -484,7 +482,7 @@ begin
 end;
 $$;
 
--- FA-06, US-E-02: nur Ersteller; Zielrolle "moderator" oder "member"
+-- nur Ersteller; Zielrolle "moderator" oder "member"
 create function public.set_member_role(p_convoy uuid, p_user uuid, p_role text)
 returns void
 language plpgsql security definer set search_path = ''
@@ -512,7 +510,7 @@ begin
 end;
 $$;
 
--- FA-09, US-MO-03: Ersteller darf alle außer sich selbst entfernen, Moderator nur Mitglieder
+-- Ersteller darf alle außer sich selbst entfernen, Moderator nur Mitglieder
 create function public.remove_member(p_convoy uuid, p_user uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -539,7 +537,7 @@ begin
 end;
 $$;
 
--- US-MI-07: Ersteller muss die Kolonne beenden/löschen statt sie zu verlassen
+-- Ersteller muss die Kolonne beenden/löschen statt sie zu verlassen
 create function public.leave_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -559,7 +557,7 @@ begin
 end;
 $$;
 
--- FA-07, FA-10, US-MO-02: Route ändern (Ersteller/Moderator), Hinweis an alle über convoy_events
+-- Route ändern (Ersteller/Moderator), Hinweis an alle über convoy_events
 create function public.update_route(p_convoy uuid, p_waypoints jsonb, p_route jsonb default null)
 returns void
 language plpgsql security definer set search_path = ''
@@ -602,7 +600,7 @@ grant execute on function
   to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------
--- Realtime: privater Broadcast-Kanal "convoy:<id>" (Abschnitt 7.1) und Postgres Changes
+-- Realtime: privater Broadcast-Kanal "convoy:<id>" und Postgres Changes
 -- ---------------------------------------------------------------------------------------------------
 
 create policy "Kolonnenkanal: Mitglieder empfangen" on realtime.messages

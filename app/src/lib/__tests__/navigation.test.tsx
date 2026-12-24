@@ -31,7 +31,7 @@ const routes = {
 const go = (action: () => void) => act(async () => action());
 const goToLobby = () => go(() => fireEvent.press(rendered.getByText('Live-Karte')));
 
-describe('Zurück von der Live-Karte (Issue #7)', () => {
+describe('Zurück von der Live-Karte', () => {
   test('Übersicht → Lobby → Karte: zurück in die Lobby, dann zur Übersicht', async () => {
     const app = await renderRouter(routes, { initialUrl: '/' });
     await go(() => router.push('/convoy/c1'));

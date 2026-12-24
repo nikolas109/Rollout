@@ -1,4 +1,4 @@
-// AK 1, 10, 11, 12, 13: Paletten „Graphit & Petrol“, Kontraste nach WCAG 2.1 AA (NFA-07), dunkler Kartenstil
+// AK 1, 10, 11, 12, 13: Paletten „Graphit & Petrol“, Kontraste nach WCAG 2.1 AA, dunkler Kartenstil
 import { contrastRatio, contrastTextColor } from '@/domain/format';
 import { DARK_MAP_STYLE } from '@/lib/mapStyle';
 import { dark, light, palettes, type Palette } from '@/lib/theme';

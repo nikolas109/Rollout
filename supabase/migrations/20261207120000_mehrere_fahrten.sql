@@ -1,4 +1,4 @@
--- Rollout – Kolonne als dauerhafte Gruppe mit mehreren Fahrten (Issue #6)
+-- Rollout – Kolonne als dauerhafte Gruppe mit mehreren Fahrten
 --
 -- Die Kolonne trägt weiterhin genau eine aktuelle Fahrt (status, Route, Wegpunkte). Damit gibt es pro Kolonne
 -- automatisch höchstens eine laufende Fahrt, und RLS, Realtime-Kanal und Positionen bleiben unverändert.
@@ -6,7 +6,7 @@
 --   * "Fahrt beenden" behält Mitglieder, Rollen und Einladungscode und archiviert die Fahrt in public.trips.
 --   * plan_trip plant in einer Kolonne mit beendeter Fahrt eine neue Fahrt (Ersteller und Moderatoren).
 --   * join_convoy funktioniert auch zwischen zwei Fahrten.
--- Positionen werden nach jeder Fahrt weiterhin gelöscht (NFA-04).
+-- Positionen werden nach jeder Fahrt weiterhin gelöscht.
 
 -- ---------------------------------------------------------------------------------------------------
 -- Verlauf vergangener Fahrten (nur Zusammenfassung, keine Positionen)
@@ -91,7 +91,7 @@ begin
 end;
 $$;
 
--- FA-08, US-E-04, NFA-04: Positionen löschen, Fahrt archivieren; Mitglieder, Rollen und Code bleiben
+-- Positionen löschen, Fahrt archivieren; Mitglieder, Rollen und Code bleiben
 create or replace function public.end_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''

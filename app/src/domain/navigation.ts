@@ -1,7 +1,7 @@
 import { haversineMeters, projectOntoPolyline, type LatLng } from './geo';
 import type { OrderedVehicle } from './convoyOrder';
 
-/** Neuberechnung der Einzel-Route: alle 30 s oder wenn sich das Ziel > 200 m bewegt hat (US-MI-03). */
+/** Neuberechnung der Einzel-Route: alle 30 s oder wenn sich das Ziel > 200 m bewegt hat. */
 export const RECALC_INTERVAL_MS = 30_000;
 export const RECALC_DISTANCE_M = 200;
 /** "Du bist wieder bei der Gruppe" unter 150 m (Sequenzdiagramm 7.2). */

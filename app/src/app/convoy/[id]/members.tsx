@@ -5,7 +5,7 @@ import { useConvoy } from '@/hooks/useConvoy';
 import { useConvoyAnalysis } from '@/hooks/useConvoyAnalysis';
 import { useSession } from '@/lib/session';
 
-/** Teilnehmerliste im Fahrmodus mit Verbindungsstatus, Entfernung und Abriss-Markierung (FA-13, US-E-07) */
+/** Teilnehmerliste im Fahrmodus mit Verbindungsstatus, Entfernung und Abriss-Markierung */
 export default function Members() {
   const { userId } = useSession();
   const { bundle, myRole, myContext, convoyId, positions } = useConvoy();

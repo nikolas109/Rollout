@@ -109,7 +109,7 @@ describe('canManagePermissions und canModerate', () => {
   });
 });
 
-test('jedes Recht hat Icon und Text (NFA-07); unbekannte Schlüssel werden erkannt', () => {
+test('jedes Recht hat Icon und Text; unbekannte Schlüssel werden erkannt', () => {
   expect(PERMISSIONS).toHaveLength(6);
   for (const p of PERMISSIONS) {
     expect(PERMISSION_ICON[p]).toBeTruthy();

@@ -1,7 +1,7 @@
 {
   "name": "rollout-simulator",
   "private": true,
-  "description": "Simulationsmodus (FA-17): virtuelle Fahrzeuge fahren entlang der Hauptroute einer Kolonne",
+  "description": "Simulationsmodus: virtuelle Fahrzeuge fahren entlang der Hauptroute einer Kolonne",
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env --disable-warning=MODULE_TYPELESS_PACKAGE_JSON sim.ts",

@@ -60,7 +60,7 @@ export type ConvoyBundle = {
   /** null, wenn man den Code nicht sehen darf (Recht "invite") */
   inviteCode: string | null;
   lastEvent: ConvoyEvent | null;
-  /** Vergangene Fahrten, neueste zuerst (Issue #6) */
+  /** Vergangene Fahrten, neueste zuerst */
   trips: Trip[];
   /** Sperrliste, neueste zuerst; per RLS nur für den Ersteller gefüllt, sonst leer */
   bans?: ConvoyBan[];
@@ -120,7 +120,7 @@ export async function fetchConvoyBundle(convoyId: string): Promise<ConvoyBundle 
   };
 }
 
-/** Einladungscode direkt nach dem Erstellen (Einladen-Schritt des Assistenten, Issue #5) */
+/** Einladungscode direkt nach dem Erstellen (Einladen-Schritt des Assistenten) */
 export async function fetchInviteCode(convoyId: string): Promise<string | null> {
   const row = unwrap(await supabase.from('convoy_invites').select('code').eq('convoy_id', convoyId).maybeSingle()) as {
     code: string;
@@ -142,7 +142,7 @@ export async function fetchPositions(convoyId: string): Promise<LivePosition[]> 
   }));
 }
 
-/** Niederfrequente Persistenz der letzten Position (alle ~25 s, Abschnitt 7.1 Punkt 2) */
+/** Niederfrequente Persistenz der letzten Position (alle ~25 s) */
 export async function upsertPosition(convoyId: string, userId: string, p: Omit<LivePosition, 'userId' | 'lastSeen'>) {
   const { error } = await supabase.from('positions').upsert({
     convoy_id: convoyId,
@@ -179,7 +179,7 @@ export const convoyApi = {
   /** Sperre aufheben – nur der Ersteller */
   unbanMember: (convoyId: string, userId: string) =>
     rpc<void>('unban_member', { p_convoy: convoyId, p_user: userId }),
-  /** Neue Fahrt nach einer beendeten planen (Issue #6) */
+  /** Neue Fahrt nach einer beendeten planen */
   planTrip: (convoyId: string, waypoints: Waypoint[], route: RouteResult | null) =>
     rpc<void>('plan_trip', { p_convoy: convoyId, p_waypoints: waypoints, p_route: routePayload(route) }),
   updateRoute: (convoyId: string, waypoints: Waypoint[], route: RouteResult | null) =>

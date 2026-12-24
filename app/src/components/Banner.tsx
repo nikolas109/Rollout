@@ -10,7 +10,7 @@ const tones = (c: Palette): Record<BannerData['tone'], { bg: string; fg: string 
   success: { bg: c.success, fg: c.onSuccess },
 });
 
-/** Hinweis-Banner (FA-10): gut sichtbar, mit einem Tipp schließbar, verschwindet automatisch. */
+/** Hinweis-Banner: gut sichtbar, mit einem Tipp schließbar, verschwindet automatisch. */
 export function Banner({ banner, onClose }: { banner: BannerData | null; onClose?: () => void }) {
   const { colors } = useTheme();
   const styles = useStyles(createStyles);

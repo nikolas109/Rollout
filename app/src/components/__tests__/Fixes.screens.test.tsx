@@ -296,7 +296,7 @@ describe('B-6: Neue Fahrt planen, während jemand anderes plant', () => {
   });
 });
 
-describe('D2: Abriss-Warnung (FA-11) an Ersteller und alle mit "startEnd"', () => {
+describe('D2: Abriss-Warnung an Ersteller und alle mit "startEnd"', () => {
   test.each<[string, 'owner' | 'member', Permission[], boolean]>([
     ['Ersteller', 'owner', [], true],
     ['Mitglied mit startEnd', 'member', ['startEnd'], true],

@@ -28,7 +28,7 @@ function ordered(meetup: Waypoint | null, stops: Waypoint[], destination: Waypoi
   return [...(meetup ? [meetup] : []), ...stops, ...(destination ? [destination] : [])];
 }
 
-/** Karten-Editor für Ziel und Wegpunkte (FA-02, FA-07): Tippen setzt Punkte, Marker sind verschiebbar. */
+/** Karten-Editor für Ziel und Wegpunkte: Tippen setzt Punkte, Marker sind verschiebbar. */
 export function RouteEditor({
   initial,
   submitLabel,

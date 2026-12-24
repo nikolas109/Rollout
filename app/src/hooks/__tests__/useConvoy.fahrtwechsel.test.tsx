@@ -1,6 +1,6 @@
 // Bugs #10 und #11: Beim Wechsel zur nächsten Fahrt in derselben Kolonne bleibt kein Zustand der alten Fahrt übrig.
-// #11: Live-Positionen (auch späte Broadcasts) werden mit dem Fahrtende gelöscht (NFA-04).
-// #10: Der Demo-Modus endet mit der Fahrt; Pausieren und Fortsetzen behalten ihn (Changelog_V1-V2.md).
+// Live-Positionen (auch späte Broadcasts) werden mit dem Fahrtende gelöscht.
+// Der Demo-Modus endet mit der Fahrt; Pausieren und Fortsetzen behalten ihn.
 import { act, render, waitFor } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';

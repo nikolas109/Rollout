@@ -18,7 +18,7 @@ import { RoleBadge, VehicleAvatar } from './RoleBadge';
 const ROLE_ORDER: Record<Role, number> = { owner: 0, moderator: 1, member: 2 };
 
 /**
- * Teilnehmerliste mit Rolle, Verbindungsstatus und Entfernung (FA-13) samt Verwaltung (Berechtigungen, Entfernen, Markieren).
+ * Teilnehmerliste mit Rolle, Verbindungsstatus und Entfernung samt Verwaltung (Berechtigungen, Entfernen, Markieren).
  * Für den Ersteller zusätzlich der Abschnitt „Gesperrt“ mit „Sperre aufheben“.
  */
 export function MemberList({
@@ -83,7 +83,7 @@ export function MemberList({
 
   const visibleBans = can(myContext, 'unbanMembers') ? (bans ?? []) : [];
 
-  // FA-15 und US-E-06
+  // Fahrzeugmarkierung und Ersteller-Rolle übertragen
   const menuActions = (member: Member): MenuAction[] => {
     const name = member.profile?.display_name ?? 'Diese Person';
     const actions: MenuAction[] = [];

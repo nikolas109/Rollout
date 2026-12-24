@@ -9,7 +9,7 @@ export type Permission = 'invite' | 'editRoute' | 'planTrip' | 'removeMembers' |
 
 export const PERMISSIONS: readonly Permission[] = ['invite', 'editRoute', 'planTrip', 'removeMembers', 'tagVehicles', 'startEnd'];
 
-/** Rechte immer mit Icon und Text (NFA-07) */
+/** Rechte immer mit Icon und Text */
 export const PERMISSION_LABEL: Record<Permission, string> = {
   invite: 'Einladen (Code sehen und teilen)',
   editRoute: 'Ziel und Wegpunkte ändern',
@@ -73,7 +73,7 @@ export function displayRole(ctx: PermissionContext): Role {
   return ctx.permissions.length > 0 ? 'moderator' : 'member';
 }
 
-/** Den Ersteller nie; der Ersteller alle anderen; mit "removeMembers" nur Personen ohne Berechtigungen (US-MO-03). */
+/** Den Ersteller nie; der Ersteller alle anderen; mit "removeMembers" nur Personen ohne Berechtigungen. */
 export function canRemoveMember(actor: PermissionContext | null | undefined, target: PermissionContext): boolean {
   if (!actor?.role || target.role === 'owner') return false;
   if (actor.role === 'owner') return true;
@@ -95,7 +95,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   member: 'Mitglied',
 };
 
-/** Rollen werden immer mit Icon und Text dargestellt (US-R-02, NFA-07). */
+/** Rollen werden immer mit Icon und Text dargestellt. */
 export const ROLE_ICON: Record<Role, string> = {
   owner: '👑',
   moderator: '🛡️',

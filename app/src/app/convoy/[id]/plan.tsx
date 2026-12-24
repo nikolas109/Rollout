@@ -9,8 +9,8 @@ import { useGoToLobby } from '@/lib/navigation';
 import { convoyApi } from '@/services/convoyService';
 
 /**
- * Neue Fahrt in derselben Kolonne planen – Ersteller und Personen mit dem Recht "planTrip", nach einer beendeten Fahrt (Issue #6).
- * Gleicher Assistent wie beim Anlegen, ohne Namens- und Einladeschritt (Issue #5); vorausgefüllt mit der letzten Route.
+ * Neue Fahrt in derselben Kolonne planen – Ersteller und Personen mit dem Recht "planTrip", nach einer beendeten Fahrt.
+ * Gleicher Assistent wie beim Anlegen, ohne Namens- und Einladeschritt; vorausgefüllt mit der letzten Route.
  */
 export default function PlanTrip() {
   const { bundle, myContext, convoyId } = useConvoy();

@@ -13,7 +13,7 @@ export type OrderedVehicle = VehiclePosition & {
 };
 
 /**
- * Reihenfolge der Kolonne in Fahrtrichtung (KONZEPT_V2.md 7.5, Schritte 2–3):
+ * Reihenfolge der Kolonne in Fahrtrichtung:
  * Projektion jeder Position auf die Hauptroute; ohne Route Sortierung nach Luftlinie zum Ziel.
  */
 export function computeConvoyOrder(
@@ -50,17 +50,17 @@ export type GapStatus = 'ok' | 'pending' | 'detached';
 export type GapState = Record<string, { status: GapStatus; since: number }>;
 
 export type GapConfig = {
-  /** Abriss-Schwellwert (FA-11, Standard 1 km) */
+  /** Abriss-Schwellwert (Standard 1 km) */
   thresholdM: number;
   /** Hysterese gegen GPS-Springen: Schwellwert muss so lange überschritten sein */
   holdMs: number;
-  /** Ab diesem Abstand gilt man wieder als "in der Kolonne" (Zustandsdiagramm 7.4) */
+  /** Ab diesem Abstand gilt man wieder als "in der Kolonne" */
   rejoinM: number;
 };
 
 export const DEFAULT_GAP_CONFIG: GapConfig = { thresholdM: 1000, holdMs: 10_000, rejoinM: 150 };
 
-/** Zustandsübergänge "In Kolonne" ↔ "Abgerissen" aus Abschnitt 7.4 als reine Funktion. */
+/** Zustandsübergänge "In Kolonne" ↔ "Abgerissen" als reine Funktion. */
 export function updateGapStates(
   previous: GapState,
   ordered: OrderedVehicle[],

@@ -106,7 +106,6 @@ create policy "Einladungscode: Ersteller und Personen mit Einladerecht" on publi
 -- RPCs mit Einzelrechten statt Rollen (übrige Logik unverändert; Rechte bleiben bei "create or replace")
 -- ---------------------------------------------------------------------------------------------------
 
--- FA-08, US-E-03
 create or replace function public.start_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -123,7 +122,7 @@ begin
 end;
 $$;
 
--- FA-08, US-E-04, NFA-04: Positionen löschen, Fahrt archivieren; Mitglieder, Rollen, Rechte und Code bleiben
+-- Positionen löschen, Fahrt archivieren; Mitglieder, Rollen, Rechte und Code bleiben
 create or replace function public.end_convoy(p_convoy uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -155,7 +154,7 @@ begin
 end;
 $$;
 
--- FA-07, FA-10, US-MO-02: Route ändern (Recht "editRoute"), Hinweis an alle über convoy_events
+-- Route ändern (Recht "editRoute"), Hinweis an alle über convoy_events
 create or replace function public.update_route(p_convoy uuid, p_waypoints jsonb, p_route jsonb default null)
 returns void
 language plpgsql security definer set search_path = ''
@@ -203,7 +202,7 @@ begin
 end;
 $$;
 
--- FA-15: Führungs- und Schlussfahrzeug markieren (Recht "tagVehicles"); null entfernt die Markierung
+-- Führungs- und Schlussfahrzeug markieren (Recht "tagVehicles"); null entfernt die Markierung
 create or replace function public.set_vehicle_tag(p_convoy uuid, p_user uuid, p_tag text)
 returns void
 language plpgsql security definer set search_path = ''
@@ -229,7 +228,7 @@ begin
 end;
 $$;
 
--- FA-09, US-MO-03: Recht "removeMembers"; den Ersteller nie, Personen mit Berechtigungen nur der Ersteller
+-- Recht "removeMembers"; den Ersteller nie, Personen mit Berechtigungen nur der Ersteller
 create or replace function public.remove_member(p_convoy uuid, p_user uuid)
 returns void
 language plpgsql security definer set search_path = ''
@@ -257,7 +256,7 @@ begin
 end;
 $$;
 
--- US-E-06: genau ein Ersteller; die bisherige Person wird Mitglied mit allen Berechtigungen
+-- genau ein Ersteller; die bisherige Person wird Mitglied mit allen Berechtigungen
 create or replace function public.transfer_ownership(p_convoy uuid, p_user uuid)
 returns void
 language plpgsql security definer set search_path = ''

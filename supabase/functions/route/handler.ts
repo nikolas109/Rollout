@@ -1,5 +1,5 @@
 // Logik der Edge Function "route" (ohne Deno-Globals, testbar unter Node). Einstieg: index.ts
-// Berechnet eine Autoroute über OpenRouteService (KONZEPT_V2.md 6.3, 7.1). Der API-Key bleibt serverseitig.
+// Berechnet eine Autoroute über OpenRouteService. Der API-Key bleibt serverseitig.
 //
 // Request:  POST { "coordinates": [[lng, lat], [lng, lat], ...] }   (2–25 Punkte)
 // Response: { "geometry": GeoJSON-LineString, "distance_m": number, "duration_s": number,

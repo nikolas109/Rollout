@@ -1,6 +1,6 @@
 // Farbpalette „Graphit & Petrol“ in einer hellen und einer dunklen Variante. Welche gilt, entscheidet der ThemeProvider
-// (lib/themeContext.tsx): Oberfläche nach Wahl bzw. Systemmodus, Karten nach Wahl bzw. Sonnenstand (KONZEPT_V2.md 8.3).
-// Kontraste nach WCAG 2.1 AA (NFA-07) sind per Unit-Test abgesichert (lib/__tests__/palette.test.ts).
+// (lib/themeContext.tsx): Oberfläche nach Wahl bzw. Systemmodus, Karten nach Wahl bzw. Sonnenstand.
+// Kontraste nach WCAG 2.1 AA sind per Unit-Test abgesichert (lib/__tests__/palette.test.ts).
 import { Platform } from 'react-native';
 import type { Scheme } from '@/domain/sun';
 
@@ -20,7 +20,7 @@ export type Palette = {
   danger: string;
   warning: string;
   success: string;
-  /** Avatar bei verlorenem Signal (FA-12) */
+  /** Avatar bei verlorenem Signal */
   stale: string;
   onDanger: string;
   onWarning: string;
@@ -125,7 +125,7 @@ export const SYSTEM_FONTS: Fonts = systemFonts(Platform.OS);
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
-/** Mindestgröße für Touch-Flächen im Fahrmodus (NFA-02: 48 × 48 dp) */
+/** Mindestgröße für Touch-Flächen im Fahrmodus (48 × 48 dp) */
 export const MIN_TOUCH = 48;
 
 export const VEHICLE_COLORS = [

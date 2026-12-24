@@ -1,4 +1,4 @@
-// Issue #6: Kolonne als dauerhafte Gruppe, darin beliebig viele Fahrten nacheinander.
+// Kolonne als dauerhafte Gruppe, darin beliebig viele Fahrten nacheinander.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PGlite } from '@electric-sql/pglite';
@@ -47,7 +47,7 @@ after(async () => {
   await db?.close();
 });
 
-describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
+describe('Mehrere Fahrten pro Kolonne', () => {
   test('neue Fahrt planen geht nicht, solange eine geplant ist oder läuft', async () => {
     await rejects(rpc(db, owner, 'plan_trip', { p_convoy: convoyId, p_waypoints: secondTrip }), /bereits eine Fahrt geplant/);
     await rpc(db, owner, 'start_convoy', { p_convoy: convoyId });
@@ -159,7 +159,7 @@ describe('Mehrere Fahrten pro Kolonne (Issue #6)', () => {
   });
 });
 
-describe('Datenübernahme der Migration (Issue #6)', () => {
+describe('Datenübernahme der Migration', () => {
   test('bisher beendete Kolonnen landen im Verlauf und bekommen wieder einen Code', async () => {
     const old = await createDatabase({ before: '20261207' });
     try {

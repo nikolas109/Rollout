@@ -4,7 +4,7 @@ import { FALLBACK_SPEED_MPS } from '@/domain/mainRoute';
 import { supabase } from '@/lib/supabase';
 import type { RouteResult } from '@/lib/types';
 
-/** Fallback ohne Routing-Dienst: gerade Linie + geschätzte Fahrzeit (Risiko A3 / Abschnitt 13). */
+/** Fallback ohne Routing-Dienst: gerade Linie + geschätzte Fahrzeit. */
 export function straightLineRoute(points: LatLng[]): RouteResult {
   let distance = 0;
   for (let i = 1; i < points.length; i++) distance += haversineMeters(points[i - 1], points[i]);
@@ -42,7 +42,7 @@ export async function searchPlaces(text: string, focus?: LatLng): Promise<PlaceS
   return (data?.results ?? []) as PlaceSuggestion[];
 }
 
-/** Fallback-Navigation per Deeplink in Google Maps / Apple Karten (Abschnitt 6.3) */
+/** Fallback-Navigation per Deeplink in Google Maps / Apple Karten */
 export async function openInMapsApp(target: LatLng, label: string) {
   const coords = `${target.lat},${target.lng}`;
   const url =

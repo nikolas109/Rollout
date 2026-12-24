@@ -11,7 +11,7 @@ export type WatchResult = { watch: LocationWatch; problem?: undefined } | { watc
 
 /**
  * Standort im Vordergrund beobachten (expo-location). Die Berechtigung wird erst beim Start
- * einer Fahrt angefragt (Abschnitt 11.2: Zweckbindung & Transparenz).
+ * einer Fahrt angefragt (Zweckbindung & Transparenz).
  * Lehnt jemand unter Android Googles "Standortgenauigkeit" ab, schlägt die Anfrage mit Dialog fehl –
  * dann wird ohne Dialog (reines GPS) weiter geteilt statt gar nicht.
  */
@@ -54,7 +54,7 @@ export async function hasLocationPermission(): Promise<boolean> {
 }
 
 /**
- * Einmalige Standortabfrage, z. B. als Treffpunkt im Assistenten (Issue #5).
+ * Einmalige Standortabfrage, z. B. als Treffpunkt im Assistenten.
  * ask = false fragt nicht nach der Berechtigung, sondern nutzt sie nur, wenn sie schon erteilt ist.
  */
 export async function getCurrentPosition({ ask }: { ask: boolean }): Promise<{ lat: number; lng: number } | null> {
