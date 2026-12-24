@@ -379,3 +379,11 @@ npm test
 
 - Nikolas
 - Denzel
+
+## Lizenz
+
+Copyright (c) 2026 Nikolas und Denzel. Veröffentlicht unter der [PolyForm Strict License 1.0.0](LICENSE.md).
+
+Kurz gesagt: Ansehen, Ausführen und Testen ist für nicht kommerzielle Zwecke erlaubt, ausdrücklich auch an
+Bildungseinrichtungen. Weitergeben, Verändern, darauf Aufbauen und kommerzielle Nutzung sind ohne unsere Zustimmung nicht
+erlaubt. Verbindlich ist der Lizenztext. Eingebundene Bibliotheken stehen unter ihren eigenen Lizenzen.
